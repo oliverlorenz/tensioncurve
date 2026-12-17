@@ -10,7 +10,7 @@ Das Konzept steht in den [Issues](https://github.com/oliverlorenz/tensioncurve/i
 
 ## Entwickeln
 
-Voraussetzung: Node 22 oder neuer.
+Voraussetzung: Node 24 oder neuer.
 
 ```bash
 npm install
@@ -29,9 +29,24 @@ npm run preview  # gebaute App ansehen, mit Offline-Speicher
 | `src/lib/storage.ts`, `stored.ts` | Speicher auf dem Gerät, Übersicht und „Alles löschen“ |
 | `src/lib/flow.ts` | Reihenfolge der Schritte |
 | `src/App.svelte` | Oberfläche |
+| `src/lib/native.ts`, `signals.ts` | Anbindung an die Android-App |
 | `src/sw.template.js` | Offline-Speicher |
 
 `dist/` lässt sich auf jeden Webserver mit HTTPS legen. Ohne HTTPS gibt es keinen Offline-Speicher.
+
+## Android
+
+Die Android-App verpackt dieselbe Web-App mit Capacitor. Dazu kommt eine Kachel in den Schnelleinstellungen, die direkt die erste Frage öffnet.
+
+```bash
+npm run android  # Web-App bauen und in das Android-Projekt übernehmen
+```
+
+Danach `android/` in Android Studio öffnen. Ohne Android Studio: GitHub baut bei jedem Pull Request eine Test-App, herunterladbar unter „Artifacts“ des Laufs.
+
+Die Test-App von GitHub ist bei jedem Lauf anders signiert. Vor einem Update muss die alte deinstalliert werden, dabei gehen die Einträge verloren.
+
+Einträge werden nicht in die Cloud gesichert. Ab Android 12 ziehen sie beim direkten Handywechsel mit um.
 
 ## Ausliefern
 
