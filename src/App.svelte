@@ -2,14 +2,20 @@
   import { tick } from 'svelte';
   import { answer, answerComparison, start, type Step } from './lib/flow';
   import { adjust, isVeryHigh, label, LENSES, word, type Answer } from './lib/level';
-  import { hasMoments, loadMoments, MAX_LENGTH, MOMENTS, saveMoments } from './lib/moments';
+  import { loadMoments, MAX_LENGTH, MOMENTS, saveMoments } from './lib/moments';
+  import { callFor, loadPerson, PERSON_MAX_LENGTH, personProblem, savePerson } from './lib/person';
+  import { deleteAll } from './lib/storage';
   import Tension from './lib/Tension.svelte';
 
   let moments = $state(loadMoments());
+  let person = $state(loadPerson());
   let step = $state.raw<Step>(start());
   let history = $state.raw<Step[]>([]);
   let editing = $state(false);
-  let saveFailed = $state(false);
+  let problem = $state('');
+  let deleting = $state<'nein' | 'fragen' | 'fertig'>('nein');
+  let phoneField = $state<HTMLInputElement>();
+  let keepButton = $state<HTMLButtonElement>();
   let heading = $state<HTMLElement>();
 
   // Screenreader lesen nach jedem Wechsel die neue Überschrift.
@@ -39,27 +45,96 @@
   function shift(direction: -1 | 1) {
     if (step.kind === 'result') step = { ...step, range: adjust(step.range, direction) };
   }
+  function edit() {
+    editing = true;
+    problem = '';
+    deleting = 'nein';
+    focusHeading();
+  }
+  function reload() {
+    moments = loadMoments();
+    person = loadPerson();
+  }
   function save() {
-    saveFailed = !saveMoments(moments);
-    if (!saveFailed) restart();
+    if (personProblem(person)) {
+      problem = 'Diese Telefonnummer lässt sich nicht wählen. Bitte prüf sie noch einmal.';
+      phoneField?.focus();
+      return;
+    }
+    // Beide Teile schreiben, auch wenn der erste scheitert.
+    const ok = [saveMoments(moments), savePerson(person)].every(Boolean);
+    if (ok) restart();
+    else problem = 'Speichern hat nicht geklappt. Vielleicht sperrt der Browser den Speicher.';
+  }
+  async function askDelete() {
+    deleting = 'fragen';
+    problem = '';
+    await tick();
+    keepButton?.focus();
+  }
+  function confirmDelete() {
+    if (deleteAll()) {
+      reload();
+      deleting = 'fertig';
+      focusHeading();
+    } else {
+      deleting = 'nein';
+      problem = 'Löschen hat nicht geklappt. Du kannst die Daten dieser Seite auch im Browser löschen.';
+    }
   }
   const pick = (value: Answer) => go(answer(step, value, moments));
 </script>
 
 <main>
   {#if editing}
-    <h1 bind:this={heading} tabindex="-1">Denk an drei Momente</h1>
-    <p class="muted">Nimm echte Momente, an die du dich gut erinnerst. Einer reicht für den Anfang. Sie bleiben auf diesem Gerät.</p>
-    {#each MOMENTS as m (m.id)}
+    {#if deleting === 'fertig'}
+      <h1 bind:this={heading} tabindex="-1">Alles gelöscht.</h1>
+      <p class="muted lead">Auf diesem Gerät ist nichts mehr von dir gespeichert.</p>
+      <div class="space"></div>
+      <button class="primary" onclick={restart}>Weiter</button>
+    {:else}
+      <h1 bind:this={heading} tabindex="-1">Denk an drei Momente</h1>
+      <p class="muted">Nimm echte Momente, an die du dich gut erinnerst. Einer reicht für den Anfang.</p>
+      {#each MOMENTS as m (m.id)}
+        <label>
+          {m.label}
+          <textarea rows="2" maxlength={MAX_LENGTH} placeholder="Ort, Tag, was passiert ist" bind:value={moments[m.id]}></textarea>
+        </label>
+      {/each}
+
+      <h2>Wen möchtest du anrufen können?</h2>
+      <p class="muted">Der Knopf erscheint nur bei sehr hoher Anspannung. Du kannst das leer lassen.</p>
       <label>
-        {m.label}
-        <textarea rows="2" maxlength={MAX_LENGTH} placeholder="Ort, Tag, was passiert ist" bind:value={moments[m.id]}></textarea>
+        Name
+        <input type="text" autocomplete="off" maxlength={PERSON_MAX_LENGTH} bind:value={person.name} />
       </label>
-    {/each}
-    <div class="space"></div>
-    {#if saveFailed}<p role="alert">Speichern hat nicht geklappt. Vielleicht sperrt der Browser den Speicher.</p>{/if}
-    <button class="primary" onclick={save}>Speichern</button>
-    <button class="quiet" onclick={() => { moments = loadMoments(); restart(); }}>Abbrechen</button>
+      <label>
+        Telefonnummer
+        <input
+          type="tel" autocomplete="off" maxlength={PERSON_MAX_LENGTH}
+          bind:this={phoneField} bind:value={person.phone}
+          aria-invalid={problem !== '' && personProblem(person) !== null}
+        />
+      </label>
+      <p class="muted">Alles bleibt auf diesem Gerät.</p>
+
+      <div class="space"></div>
+      {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+      <button class="primary" onclick={save}>Speichern</button>
+      <button class="quiet" onclick={() => { reload(); restart(); }}>Abbrechen</button>
+
+      <div class="delete">
+        {#if deleting === 'fragen'}
+          <p id="delete-question">Wirklich alles löschen? Deine Momente und die Person sind dann weg.</p>
+          <div class="row">
+            <button class="quiet" bind:this={keepButton} aria-describedby="delete-question" onclick={() => (deleting = 'nein')}>Behalten</button>
+            <button class="quiet" onclick={confirmDelete}>Ja, löschen</button>
+          </div>
+        {:else}
+          <button class="quiet" onclick={askDelete}>Alles löschen</button>
+        {/if}
+      </div>
+    {/if}
   {:else if step.kind === 'question'}
     {@const index = step.answers.length}
     {@const lens = LENSES[index]!}
@@ -94,6 +169,7 @@
     </div>
   {:else if step.kind === 'result'}
     {@const veryHigh = isVeryHigh(step.range)}
+    {@const call = veryHigh ? callFor(person) : null}
     <h1 class="plain muted" bind:this={heading} tabindex="-1">Deine Anspannung</h1>
     <div aria-live="polite">
       <p class="number">{label(step.range)}</p>
@@ -114,6 +190,7 @@
       </ul>
     {/if}
     <div class="space"></div>
+    {#if call}<a class="primary" href={call.href}>{call.label}</a>{/if}
     {#if !veryHigh}
       <div class="row">
         <button class="quiet big" onclick={() => shift(-1)}>Eher weniger</button>
@@ -125,9 +202,7 @@
       <button class="quiet" onclick={restart}>Neu einschätzen</button>
     </div>
     {#if step.range.high <= 3}
-      <button class="quiet" onclick={() => { editing = true; focusHeading(); }}>
-        {hasMoments(moments) ? 'Eigene Erlebnisse ändern' : 'Eigene Erlebnisse festlegen'}
-      </button>
+      <button class="quiet" onclick={edit}>Einrichten</button>
     {/if}
   {:else}
     <h1 bind:this={heading} tabindex="-1">Das lässt sich gerade nicht greifen.</h1>
@@ -168,6 +243,8 @@
     font-size: 1.5rem; font-weight: 700; line-height: 1.2; text-align: left;
   }
   .choice { min-height: 5.75rem; border-radius: 20px; background: var(--card); font-size: 1.6rem; font-weight: 700; }
+  h2 { margin: 1.5rem 0 0; font-size: 1.6rem; line-height: 1.2; }
+  a.primary { display: flex; align-items: center; justify-content: center; padding: 0.75rem 1rem; text-align: center; text-decoration: none; overflow-wrap: anywhere; }
   .primary { min-height: 4.5rem; border-radius: 20px; background: var(--accent); color: var(--ground); font-size: 1.5rem; font-weight: 700; }
   .row { display: flex; gap: 0.75rem; }
   .quiet { flex: 1 1 0; min-height: 3.75rem; padding: 0.4rem 0.6rem; border: 2px solid var(--line); border-radius: 18px; background: none; font-size: 1.2rem; line-height: 1.15; }
@@ -179,7 +256,11 @@
   ul { display: flex; flex-direction: column; gap: 0.25rem; margin: 0; padding: 0; list-style: none; }
   li { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: 0.75rem; align-items: center; min-height: 2.5rem; font-size: 1.25rem; }
   label { display: flex; flex-direction: column; gap: 0.5rem; font-size: 1.3rem; font-weight: 700; }
-  textarea { width: 100%; padding: 0.875rem 1rem; border: 0; border-radius: 16px; background: var(--card); font-weight: 400; resize: none; }
+  textarea, input { width: 100%; padding: 0.875rem 1rem; border: 0; border-radius: 16px; background: var(--card); font-weight: 400; resize: none; }
+  input { min-height: 3.75rem; }
+  .problem, .delete p { font-size: 1.25rem; line-height: 1.4; }
+  .delete { display: flex; flex-direction: column; gap: 0.75rem; margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--line); }
+  .delete > .quiet { flex: none; }
   textarea::placeholder { color: var(--muted); opacity: 1; }
   /* Kleine Handys: alle Antworten ohne Scrollen. */
   @media (max-height: 760px) {
