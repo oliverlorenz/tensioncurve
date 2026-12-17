@@ -57,6 +57,7 @@ jobs:
           api-level: 35
           arch: x86_64
           target: google_apis
+          profile: pixel_6
           disable-animations: true
           script: ./.github/android-smoke.sh
       - if: always()

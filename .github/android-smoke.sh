@@ -5,23 +5,37 @@ PKG=com.oliverlorenz.tensioncurve
 mkdir -p shots
 shot() { adb exec-out screencap -p > "shots/$1.png"; }
 dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true; adb exec-out cat /sdcard/ui.xml 2>/dev/null || true; }
+fail() {
+  echo "FEHLT: $1"; echo "Zu sehen war:"; dump | grep -oE '(text|content-desc)="[^"]+"' | sort -u | head -40
+  adb shell dumpsys activity activities | grep -m1 ResumedActivity || true
+  shot fehler; adb logcat -d -t 400 > shots/logcat.txt; exit 1
+}
 # warten, bis ein Text zu sehen ist
 see() {
-  for _ in $(seq 1 30); do if dump | grep -qF "$1"; then echo "ok: $1"; return; fi; sleep 2; done
-  echo "FEHLT: $1"; shot fehler; dump > shots/fehler.xml; adb logcat -d -t 400 > shots/logcat.txt; exit 1
+  for _ in $(seq 1 20); do if dump | grep -qF "$1"; then echo "ok: $1"; return; fi; sleep 2; done
+  fail "$1"
+}
+# Mitte des Elements, wenn es ganz im Bild liegt. Elemente am Rand sind abgeschnitten und flach.
+middle() {
+  dump | python3 -c '
+import re,sys
+text,h=sys.argv[1],int(sys.argv[2])
+for n in re.findall(r"<node[^>]*>",sys.stdin.read()):
+    if f"text=\"{text}\"" in n or f"content-desc=\"{text}\"" in n:
+        a,b,c,d=map(int,re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"",n).groups())
+        if d-b>20 and b>h*.04 and d<h*.96: print((a+c)//2,(b+d)//2); break' "$1" "$H"
 }
 tap() {
-  for _ in 1 2 3 4 5; do if dump | grep -qF "\"$1\""; then break; fi; sleep 2; done
-  for _ in 1 2 3 4; do if dump | grep -qF "\"$1\""; then break; fi; adb shell input swipe 160 450 160 200 300; sleep 1; done
-  see "$1"
-  read -r x y < <(dump | python3 -c '
-import re,sys
-t=sys.argv[1]
-for n in re.findall(r"<node[^>]*>",sys.stdin.read()):
-    if (f"text=\"{t}\"" in n or f"content-desc=\"{t}\"" in n):
-        a,b,c,d=map(int,re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"",n).groups()); print((a+c)//2,(b+d)//2); break' "$1")
-  adb shell input tap "$x" "$y"
+  for n in $(seq 1 14); do
+    at=$(middle "$1")
+    if [ -n "$at" ]; then echo "tippe: $1 ($at)"; adb shell input tap $at; return; fi
+    # Erst warten, dann nach unten scrollen.
+    if [ "$n" -gt 4 ]; then adb shell input swipe $((W/2)) $((H*6/10)) $((W/2)) $((H*35/100)) 400; fi
+    sleep 1
+  done
+  fail "$1"
 }
+read -r W H < <(adb shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+' | tr x ' ')
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -W -n $PKG/.MainActivity
 see "Was macht dein Körper?"; shot 1-start
