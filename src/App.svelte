@@ -1,0 +1,192 @@
+<script lang="ts">
+  import { tick } from 'svelte';
+  import { answer, answerComparison, start, type Step } from './lib/flow';
+  import { adjust, isVeryHigh, label, LENSES, word, type Answer } from './lib/level';
+  import { hasMoments, loadMoments, MAX_LENGTH, MOMENTS, saveMoments } from './lib/moments';
+  import Tension from './lib/Tension.svelte';
+
+  let moments = $state(loadMoments());
+  let step = $state.raw<Step>(start());
+  let history = $state.raw<Step[]>([]);
+  let editing = $state(false);
+  let saveFailed = $state(false);
+  let heading = $state<HTMLElement>();
+
+  // Screenreader lesen nach jedem Wechsel die neue Überschrift.
+  async function focusHeading() {
+    await tick();
+    heading?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
+  function go(next: Step) {
+    history = [...history, step];
+    step = next;
+    focusHeading();
+  }
+  function back() {
+    const previous = history.at(-1);
+    if (!previous) return;
+    history = history.slice(0, -1);
+    step = previous;
+    focusHeading();
+  }
+  function restart() {
+    history = [];
+    step = start();
+    editing = false;
+    focusHeading();
+  }
+  function shift(direction: -1 | 1) {
+    if (step.kind === 'result') step = { ...step, range: adjust(step.range, direction) };
+  }
+  function save() {
+    saveFailed = !saveMoments(moments);
+    if (!saveFailed) restart();
+  }
+  const pick = (value: Answer) => go(answer(step, value, moments));
+</script>
+
+<main>
+  {#if editing}
+    <h1 bind:this={heading} tabindex="-1">Denk an drei Momente</h1>
+    <p class="muted">Nimm echte Momente, an die du dich gut erinnerst. Einer reicht für den Anfang. Sie bleiben auf diesem Gerät.</p>
+    {#each MOMENTS as m (m.id)}
+      <label>
+        {m.label}
+        <textarea rows="2" maxlength={MAX_LENGTH} placeholder="Ort, Tag, was passiert ist" bind:value={moments[m.id]}></textarea>
+      </label>
+    {/each}
+    <div class="space"></div>
+    {#if saveFailed}<p role="alert">Speichern hat nicht geklappt. Vielleicht sperrt der Browser den Speicher.</p>{/if}
+    <button class="primary" onclick={save}>Speichern</button>
+    <button class="quiet" onclick={() => { moments = loadMoments(); restart(); }}>Abbrechen</button>
+  {:else if step.kind === 'question'}
+    {@const index = step.answers.length}
+    {@const lens = LENSES[index]!}
+    <div class="progress">
+      <span>{lens.name}</span>
+      <span class="bars" aria-hidden="true">{#each LENSES as l, i (l.id)}<i class:on={i <= index}></i>{/each}</span>
+    </div>
+    <h1 bind:this={heading} tabindex="-1">{lens.question}</h1>
+    <div class="space"></div>
+    <div class="options">
+      {#each lens.options as o (o.text)}
+        <button class="option" onclick={() => pick(o.value)}>
+          <Tension level={o.value} numb={o.numb} />
+          <span>{o.text}</span>
+        </button>
+      {/each}
+    </div>
+    <div class="row">
+      {#if history.length}<button class="quiet" onclick={back}>Zurück</button>{/if}
+      <button class="quiet" onclick={() => pick(null)}>Weiß nicht</button>
+    </div>
+  {:else if step.kind === 'compare'}
+    <p class="muted lead">Fühlt es sich an wie hier?</p>
+    <h1 class="moment" bind:this={heading} tabindex="-1">{step.anchor.text}</h1>
+    <div class="space"></div>
+    <button class="choice" onclick={() => go(answerComparison(step, 'mehr'))}>Mehr</button>
+    <button class="choice" onclick={() => go(answerComparison(step, 'gleich'))}>Ungefähr so</button>
+    <button class="choice" onclick={() => go(answerComparison(step, 'weniger'))}>Weniger</button>
+    <div class="row">
+      <button class="quiet" onclick={back}>Zurück</button>
+      <button class="quiet" onclick={() => go(answerComparison(step, null))}>Weiß nicht</button>
+    </div>
+  {:else if step.kind === 'result'}
+    {@const veryHigh = isVeryHigh(step.range)}
+    <h1 class="plain muted" bind:this={heading} tabindex="-1">Deine Anspannung</h1>
+    <div aria-live="polite">
+      <p class="number">{label(step.range)}</p>
+      <p class="word">{word(step.range)}</p>
+    </div>
+    <p class="muted note">{veryHigh ? 'Mehr musst du gerade nicht herausfinden.' : step.note}</p>
+    {#if !veryHigh}
+      <ul>
+        {#each step.answers as a, i (i)}
+          {#if a !== null}
+            {@const o = LENSES[i]!.options.find((x) => x.value === a)}
+            <li>
+              <span>{LENSES[i]!.name}<span class="hidden">: {o?.text}</span></span>
+              <Tension level={a} numb={o?.numb} />
+            </li>
+          {/if}
+        {/each}
+      </ul>
+    {/if}
+    <div class="space"></div>
+    {#if !veryHigh}
+      <div class="row">
+        <button class="quiet big" onclick={() => shift(-1)}>Eher weniger</button>
+        <button class="quiet big" onclick={() => shift(1)}>Eher mehr</button>
+      </div>
+    {/if}
+    <div class="row">
+      <button class="quiet" onclick={back}>Zurück</button>
+      <button class="quiet" onclick={restart}>Neu einschätzen</button>
+    </div>
+    {#if step.range.high <= 3}
+      <button class="quiet" onclick={() => { editing = true; focusHeading(); }}>
+        {hasMoments(moments) ? 'Eigene Erlebnisse ändern' : 'Eigene Erlebnisse festlegen'}
+      </button>
+    {/if}
+  {:else}
+    <h1 bind:this={heading} tabindex="-1">Das lässt sich gerade nicht greifen.</h1>
+    <p class="muted lead">Auch das ist in Ordnung. Versuch es später noch einmal.</p>
+    <div class="space"></div>
+    <div class="row">
+      <button class="quiet" onclick={back}>Zurück</button>
+      <button class="quiet" onclick={restart}>Neu einschätzen</button>
+    </div>
+  {/if}
+</main>
+
+<style>
+  main {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    max-width: 30rem;
+    min-height: 100dvh;
+    margin: 0 auto;
+    padding: max(2rem, env(safe-area-inset-top)) 1.25rem max(1.5rem, env(safe-area-inset-bottom));
+  }
+  h1 { font-size: 2.1rem; line-height: 1.2; text-wrap: balance; overflow-wrap: anywhere; }
+  h1.moment { font-size: 2.5rem; }
+  h1.plain { font-size: 1.35rem; font-weight: 400; }
+  .muted { color: var(--muted); font-size: 1.25rem; line-height: 1.4; }
+  .lead { font-size: 1.4rem; }
+  .space { flex: 1; }
+  .progress { display: flex; align-items: center; gap: 1.25rem; font-size: 1.35rem; color: var(--muted); }
+  .bars { display: flex; flex: 1; gap: 6px; }
+  .bars i { flex: 1; height: 6px; border-radius: 3px; background: var(--line); }
+  .bars i.on { background: var(--accent); }
+  .options { display: flex; flex-direction: column; gap: 0.75rem; }
+  .option {
+    display: flex; flex-direction: column; justify-content: space-between; gap: 2px;
+    min-height: 6.6rem; padding: 0.875rem 1.25rem;
+    border-radius: 20px; background: var(--card);
+    font-size: 1.5rem; font-weight: 700; line-height: 1.2; text-align: left;
+  }
+  .choice { min-height: 5.75rem; border-radius: 20px; background: var(--card); font-size: 1.6rem; font-weight: 700; }
+  .primary { min-height: 4.5rem; border-radius: 20px; background: var(--accent); color: var(--ground); font-size: 1.5rem; font-weight: 700; }
+  .row { display: flex; gap: 0.75rem; }
+  .quiet { flex: 1 1 0; min-height: 3.75rem; padding: 0.4rem 0.6rem; border: 2px solid var(--line); border-radius: 18px; background: none; font-size: 1.2rem; line-height: 1.15; }
+  main > .quiet { flex: none; }
+  .quiet.big { min-height: 4.25rem; font-size: 1.35rem; }
+  .number { font-size: 7.75rem; font-weight: 700; line-height: 1; letter-spacing: -0.03em; }
+  .word { font-size: 1.7rem; font-weight: 700; }
+  .note { min-height: 2.8em; }
+  ul { display: flex; flex-direction: column; gap: 0.25rem; margin: 0; padding: 0; list-style: none; }
+  li { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: 0.75rem; align-items: center; min-height: 2.5rem; font-size: 1.25rem; }
+  label { display: flex; flex-direction: column; gap: 0.5rem; font-size: 1.3rem; font-weight: 700; }
+  textarea { width: 100%; padding: 0.875rem 1rem; border: 0; border-radius: 16px; background: var(--card); font-weight: 400; resize: none; }
+  textarea::placeholder { color: var(--muted); opacity: 1; }
+  /* Kleine Handys: alle Antworten ohne Scrollen. */
+  @media (max-height: 760px) {
+    main { gap: 0.75rem; padding-block: max(1.25rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-bottom)); }
+    .options { gap: 0.5rem; }
+    .option { min-height: 5rem; padding-block: 0.6rem; }
+    .option :global(svg) { height: 26px; }
+  }
+  .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>

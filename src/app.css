@@ -1,0 +1,18 @@
+:root {
+  --ground: #1c2b34;
+  --card: #2b3f4b;
+  --line: #5f7886;
+  --ink: #f4efe3;
+  --muted: #b3c3cb;
+  --accent: #f0c987;
+  color-scheme: dark;
+  font-family: 'Atkinson Hyperlegible', Verdana, sans-serif;
+}
+* { box-sizing: border-box; }
+html { background: var(--ground); }
+body { margin: 0; color: var(--ink); }
+h1, p { margin: 0; }
+button, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; touch-action: manipulation; }
+:is(button, textarea):focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+h1:focus { outline: none; }
