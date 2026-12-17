@@ -25,6 +25,8 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run build
+      - name: Content-Security-Policy ist in der Seite
+        run: grep -q 'http-equiv="Content-Security-Policy"' dist/index.html
 
   android:
     needs: test

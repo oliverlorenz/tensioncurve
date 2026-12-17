@@ -83,3 +83,8 @@ for _ in $(seq 1 10); do
 done
 see "Passt das im Rückblick?"; shot 6-rueckblick
 tap "Passt"; tap "Gedanken"; see "Danke, das war alles."
+
+# Die Content-Security-Policy darf nichts blockieren, was die App braucht.
+adb logcat -d > shots/logcat.txt
+if grep -iE "content security policy|refused to" shots/logcat.txt | grep -iE "chromium|capacitor"; then fail "Keine Verstöße gegen die Content-Security-Policy"; fi
+echo "ok: Content-Security-Policy"
