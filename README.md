@@ -27,6 +27,7 @@ npm run preview  # gebaute App ansehen, mit Offline-Speicher
 | `src/lib/moments.ts` | eigene Erlebnisse und Gegenprobe |
 | `src/lib/person.ts` | Person zum Anrufen |
 | `src/lib/storage.ts`, `stored.ts` | Speicher auf dem Gerät, Übersicht und „Alles löschen“ |
+| `src/lib/review.ts` | Rückblick am nächsten Tag, nur Android |
 | `src/lib/flow.ts` | Reihenfolge der Schritte |
 | `src/App.svelte` | Oberfläche |
 | `src/lib/native.ts`, `signals.ts` | Anbindung an die Android-App |
