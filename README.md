@@ -30,3 +30,24 @@ npm run preview  # gebaute App ansehen, mit Offline-Speicher
 | `src/sw.template.js` | Offline-Speicher |
 
 `dist/` lässt sich auf jeden Webserver mit HTTPS legen. Ohne HTTPS gibt es keinen Offline-Speicher.
+
+## Ausliefern
+
+Jede Änderung auf `main` baut das Image `ghcr.io/oliverlorenz/tensioncurve:latest` für amd64 und arm64.
+
+Auf dem Server:
+
+1. [`deploy/compose.yaml`](deploy/compose.yaml) ablegen.
+2. Solange das Repository privat ist, einmal anmelden. Nötig ist ein klassisches GitHub-Token, das nur `read:packages` darf:
+   ```bash
+   docker login ghcr.io -u oliverlorenz
+   ```
+3. Starten und später genauso aktualisieren:
+   ```bash
+   docker compose pull && docker compose up -d
+   ```
+4. Im Reverse-Proxy `tensioncurve.oliverlorenz.com` mit HTTPS auf `127.0.0.1:8080` leiten.
+
+Der Container schreibt keine Zugriffe mit. Der Reverse-Proxy davor kann das trotzdem tun.
+
+Während der Testphase bittet die App Suchmaschinen, sie nicht zu listen. Vor der Veröffentlichung die Zeile `X-Robots-Tag` in `deploy/headers.conf` entfernen.
