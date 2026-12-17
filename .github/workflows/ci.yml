@@ -47,6 +47,20 @@ jobs:
       - run: npm run android
       - run: ./gradlew assembleDebug --console=plain
         working-directory: android
+      - name: Zweite App bauen, der jede WebView zu alt ist
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk /tmp/app.apk
+          python3 - <<'PY'
+          import json
+          p = 'app/src/main/assets/capacitor.config.json'
+          c = json.load(open(p))
+          c['android']['minWebViewVersion'] = 9999
+          json.dump(c, open(p, 'w'))
+          PY
+          ./gradlew assembleDebug --console=plain
+          mv app/build/outputs/apk/debug/app-debug.apk /tmp/zu-alt.apk
+          cp /tmp/app.apk app/build/outputs/apk/debug/app-debug.apk
+        working-directory: android
       - uses: actions/upload-artifact@v7
         with:
           name: anspannung-test-app
