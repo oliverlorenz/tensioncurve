@@ -22,8 +22,26 @@ function offline(): Plugin {
   };
 }
 
+/**
+ * Dieselbe Content-Security-Policy wie auf dem Server, direkt in der Seite. In der Android-App gibt es keinen
+ * Server, der sie mitschickt. Gepflegt wird sie nur in deploy/headers.conf.
+ */
+function contentSecurityPolicy(): Plugin {
+  return {
+    name: 'content-security-policy',
+    apply: 'build',
+    transformIndexHtml() {
+      const header = /Content-Security-Policy "([^"]+)"/.exec(readFileSync('deploy/headers.conf', 'utf8'))?.[1];
+      if (!header) throw new Error('Keine Content-Security-Policy in deploy/headers.conf gefunden');
+      // frame-ancestors wirkt nur als Header.
+      const content = header.split('; ').filter((rule) => !rule.startsWith('frame-ancestors')).join('; ');
+      return [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content }, injectTo: 'head-prepend' }];
+    },
+  };
+}
+
 export default defineConfig({
   // Relative Pfade: läuft auf jeder Adresse und später in Capacitor.
   base: './',
-  plugins: [svelte(), offline()],
+  plugins: [svelte(), contentSecurityPolicy(), offline()],
 });
