@@ -48,6 +48,32 @@ export function saveFields(name: string, fields: Record<string, string>): boolea
   }
 }
 
+export function loadJson(name: string): unknown {
+  try {
+    return JSON.parse(backend.get(PREFIX + name) ?? 'null');
+  } catch {
+    return null;
+  }
+}
+
+export function saveJson(name: string, value: unknown): boolean {
+  try {
+    backend.set(PREFIX + name, JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function removeEntry(name: string): boolean {
+  try {
+    backend.remove(PREFIX + name);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function deleteAll(): boolean {
   try {
     for (const key of backend.keys()) if (key.startsWith(PREFIX)) backend.remove(key);

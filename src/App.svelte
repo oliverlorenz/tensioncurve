@@ -6,6 +6,10 @@
   import { callFor, loadPerson, PERSON_MAX_LENGTH, personProblem, savePerson } from './lib/person';
   import { deleteAll } from './lib/storage';
   import { storedItems } from './lib/stored';
+  import {
+    answerReview, cancelReminder, candidate, correct, forget, loadAssessments, record, reviewAvailable, reviewEnabled, setReview, when,
+    type Assessment, type Fit,
+  } from './lib/review';
   import { handle } from './lib/signals';
   import Tension from './lib/Tension.svelte';
 
@@ -13,7 +17,11 @@
   let person = $state(loadPerson());
   let step = $state.raw<Step>(start());
   let history = $state.raw<Step[]>([]);
-  let view = $state<'flow' | 'setup' | 'data'>('flow');
+  let view = $state<'flow' | 'setup' | 'data' | 'review'>('flow');
+  /** Kennung der gemerkten Einschätzung, solange ihr Ergebnis zu sehen ist. */
+  let recorded: number | null = null;
+  let wantsReview = $state(reviewEnabled());
+  let review = $state.raw<{ of: Assessment; part: 'passt' | 'verraten' | 'danke' } | null>(null);
   let problem = $state('');
   let deleting = $state<'nein' | 'fragen' | 'fertig'>('nein');
   let phoneField = $state<HTMLInputElement>();
@@ -29,23 +37,30 @@
   function go(next: Step) {
     history = [...history, step];
     step = next;
+    if (next.kind === 'result') recorded = record(next.range, next.answers);
     focusHeading();
   }
   function back() {
     const previous = history.at(-1);
     if (!previous) return;
+    if (recorded !== null) forget(recorded);
+    recorded = null;
     history = history.slice(0, -1);
     step = previous;
     focusHeading();
   }
   function restart() {
+    recorded = null;
+    review = null;
     history = [];
     step = start();
     view = 'flow';
     focusHeading();
   }
   function shift(direction: -1 | 1) {
-    if (step.kind === 'result') step = { ...step, range: adjust(step.range, direction) };
+    if (step.kind !== 'result') return;
+    step = { ...step, range: adjust(step.range, direction) };
+    if (recorded !== null) correct(recorded, step.range);
   }
   function edit() {
     view = 'setup';
@@ -68,12 +83,32 @@
   function reload() {
     moments = loadMoments();
     person = loadPerson();
+    wantsReview = reviewEnabled();
   }
   function cancelSetup() {
     reload();
     restart();
   }
-  function save() {
+  function openReview() {
+    const of = candidate(loadAssessments());
+    restart();
+    if (!of) return;
+    review = { of, part: 'passt' };
+    view = 'review';
+  }
+  function judge(fit: Fit) {
+    if (!review) return;
+    answerReview(review.of.at, { fit });
+    review = { ...review, part: fit === 'unklar' ? 'danke' : 'verraten' };
+    focusHeading();
+  }
+  function reveal(lens: Assessment['lens']) {
+    if (!review) return;
+    answerReview(review.of.at, { lens });
+    review = { ...review, part: 'danke' };
+    focusHeading();
+  }
+  async function save() {
     if (personProblem(person)) {
       problem = 'Diese Telefonnummer lässt sich nicht wählen. Bitte prüf sie noch einmal.';
       phoneField?.focus();
@@ -81,6 +116,11 @@
     }
     // Beide Teile schreiben, auch wenn der erste scheitert.
     const ok = [saveMoments(moments), savePerson(person)].every(Boolean);
+    if (ok && reviewAvailable() && wantsReview !== reviewEnabled() && !(await setReview(wantsReview))) {
+      wantsReview = false;
+      problem = 'Dein Handy erlaubt dieser App keine Mitteilungen. Du kannst das in den Android-Einstellungen ändern. Alles andere ist gespeichert.';
+      return;
+    }
     if (ok) restart();
     else problem = 'Speichern hat nicht geklappt. Vielleicht sperrt der Browser den Speicher.';
   }
@@ -92,6 +132,7 @@
   }
   function confirmDelete() {
     if (deleteAll()) {
+      void cancelReminder();
       reload();
       deleting = 'fertig';
       focusHeading();
@@ -105,6 +146,7 @@
     back() {
       if (view === 'data') closeData();
       else if (view === 'setup') cancelSetup();
+      else if (view === 'review') restart();
       else if (history.length) back();
       else return false;
       return true;
@@ -113,6 +155,7 @@
       reload();
       restart();
     },
+    review: openReview,
   });
   const pick = (value: Answer) => go(answer(step, value, moments));
 </script>
@@ -125,7 +168,7 @@
       <div class="space"></div>
       <button class="primary" onclick={closeData}>Weiter</button>
     {:else}
-      {@const items = storedItems(moments, person)}
+      {@const items = storedItems(moments, person, loadAssessments())}
       <h1 bind:this={heading} tabindex="-1">Deine Daten</h1>
       {#if items.length}
         <p class="muted lead">Das ist auf diesem Gerät gespeichert. Es verlässt das Gerät nicht.</p>
@@ -145,6 +188,28 @@
         <button class="quiet" onclick={askDelete}>Alles löschen</button>
       {/if}
       <button class="quiet" onclick={closeData}>Zurück</button>
+    {/if}
+  {:else if view === 'review' && review}
+    {#if review.part === 'passt'}
+      <p class="muted lead">{when(review.of.at)}</p>
+      <h1 bind:this={heading} tabindex="-1">Das war eine <span class="nowrap">{label(review.of)}.</span> Passt das im Rückblick?</h1>
+      <div class="space"></div>
+      <button class="choice" onclick={() => judge('mehr')}>Es war mehr</button>
+      <button class="choice" onclick={() => judge('passt')}>Passt</button>
+      <button class="choice" onclick={() => judge('weniger')}>Es war weniger</button>
+      <div class="row">
+        <button class="quiet" onclick={restart}>Lieber neu einschätzen</button>
+        <button class="quiet" onclick={() => judge('unklar')}>Weiß nicht mehr</button>
+      </div>
+    {:else if review.part === 'verraten'}
+      <h1 bind:this={heading} tabindex="-1">Was hat dich am ehesten verraten?</h1>
+      <div class="space"></div>
+      {#each LENSES as l (l.id)}<button class="choice" onclick={() => reveal(l.id)}>{l.name}</button>{/each}
+      <button class="quiet" onclick={() => reveal('unklar')}>Weiß nicht</button>
+    {:else}
+      <h1 bind:this={heading} tabindex="-1">Danke, das war alles.</h1>
+      <div class="space"></div>
+      <button class="quiet" onclick={restart}>Neu einschätzen</button>
     {/if}
   {:else if view === 'setup'}
     <h1 bind:this={heading} tabindex="-1">Denk an drei Momente</h1>
@@ -170,6 +235,14 @@
         aria-invalid={problem !== '' && personProblem(person) !== null}
       />
     </label>
+    {#if reviewAvailable()}
+      <h2>Am nächsten Tag zurückschauen?</h2>
+      <label class="switch">
+        <input type="checkbox" bind:checked={wantsReview} />
+        Rückblick per Mitteilung
+      </label>
+      <p class="muted">Zwei kurze Fragen, ob das Level gepasst hat. Dafür merkt sich die App deine Einschätzungen. Nach sehr hoher Anspannung fragt sie nicht.</p>
+    {/if}
     <p class="muted">Alles bleibt auf diesem Gerät.</p>
 
     <div class="space"></div>
@@ -303,6 +376,9 @@
   textarea, input { width: 100%; padding: 0.875rem 1rem; border: 0; border-radius: 16px; background: var(--card); font-weight: 400; resize: none; }
   input { min-height: 3.75rem; }
   .problem { font-size: 1.25rem; line-height: 1.4; }
+  .nowrap { white-space: nowrap; }
+  .switch { flex-direction: row; align-items: center; gap: 1rem; min-height: 3.75rem; padding: 0 1rem; border-radius: 16px; background: var(--card); }
+  .switch input { flex: none; width: 1.75rem; height: 1.75rem; min-height: 0; margin: 0; accent-color: var(--accent); }
   .stored { gap: 0.5rem; }
   .stored li { display: block; min-height: 0; padding: 0.875rem 1rem; border-radius: 16px; background: var(--card); overflow-wrap: anywhere; }
   .link { align-self: center; min-height: 2.75rem; padding: 0 1rem; background: none; color: var(--muted); font-size: 1.1rem; text-decoration: underline; text-underline-offset: 0.2em; }
