@@ -5,13 +5,14 @@
   import { loadMoments, MAX_LENGTH, MOMENTS, saveMoments } from './lib/moments';
   import { callFor, loadPerson, PERSON_MAX_LENGTH, personProblem, savePerson } from './lib/person';
   import { deleteAll } from './lib/storage';
+  import { storedItems } from './lib/stored';
   import Tension from './lib/Tension.svelte';
 
   let moments = $state(loadMoments());
   let person = $state(loadPerson());
   let step = $state.raw<Step>(start());
   let history = $state.raw<Step[]>([]);
-  let editing = $state(false);
+  let view = $state<'flow' | 'setup' | 'data'>('flow');
   let problem = $state('');
   let deleting = $state<'nein' | 'fragen' | 'fertig'>('nein');
   let phoneField = $state<HTMLInputElement>();
@@ -39,16 +40,28 @@
   function restart() {
     history = [];
     step = start();
-    editing = false;
+    view = 'flow';
     focusHeading();
   }
   function shift(direction: -1 | 1) {
     if (step.kind === 'result') step = { ...step, range: adjust(step.range, direction) };
   }
   function edit() {
-    editing = true;
+    view = 'setup';
+    problem = '';
+    focusHeading();
+  }
+  function showData() {
+    reload();
+    view = 'data';
     problem = '';
     deleting = 'nein';
+    focusHeading();
+  }
+  /** Zurück zu dem Screen, von dem aus die Daten geöffnet wurden. */
+  function closeData() {
+    if (deleting === 'fertig') return restart();
+    view = 'flow';
     focusHeading();
   }
   function reload() {
@@ -86,55 +99,65 @@
 </script>
 
 <main>
-  {#if editing}
+  {#if view === 'data'}
     {#if deleting === 'fertig'}
       <h1 bind:this={heading} tabindex="-1">Alles gelöscht.</h1>
       <p class="muted lead">Auf diesem Gerät ist nichts mehr von dir gespeichert.</p>
       <div class="space"></div>
-      <button class="primary" onclick={restart}>Weiter</button>
+      <button class="primary" onclick={closeData}>Weiter</button>
     {:else}
-      <h1 bind:this={heading} tabindex="-1">Denk an drei Momente</h1>
-      <p class="muted">Nimm echte Momente, an die du dich gut erinnerst. Einer reicht für den Anfang.</p>
-      {#each MOMENTS as m (m.id)}
-        <label>
-          {m.label}
-          <textarea rows="2" maxlength={MAX_LENGTH} placeholder="Ort, Tag, was passiert ist" bind:value={moments[m.id]}></textarea>
-        </label>
-      {/each}
-
-      <h2>Wen möchtest du anrufen können?</h2>
-      <p class="muted">Der Knopf erscheint nur bei sehr hoher Anspannung. Du kannst das leer lassen.</p>
-      <label>
-        Name
-        <input type="text" autocomplete="off" maxlength={PERSON_MAX_LENGTH} bind:value={person.name} />
-      </label>
-      <label>
-        Telefonnummer
-        <input
-          type="tel" autocomplete="off" maxlength={PERSON_MAX_LENGTH}
-          bind:this={phoneField} bind:value={person.phone}
-          aria-invalid={problem !== '' && personProblem(person) !== null}
-        />
-      </label>
-      <p class="muted">Alles bleibt auf diesem Gerät.</p>
-
+      {@const items = storedItems(moments, person)}
+      <h1 bind:this={heading} tabindex="-1">Deine Daten</h1>
+      {#if items.length}
+        <p class="muted lead">Das ist auf diesem Gerät gespeichert. Es verlässt das Gerät nicht.</p>
+        <ul class="stored">{#each items as item (item)}<li>{item}</li>{/each}</ul>
+      {:else}
+        <p class="muted lead">Auf diesem Gerät ist nichts von dir gespeichert.</p>
+      {/if}
       <div class="space"></div>
       {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
-      <button class="primary" onclick={save}>Speichern</button>
-      <button class="quiet" onclick={() => { reload(); restart(); }}>Abbrechen</button>
-
-      <div class="delete">
-        {#if deleting === 'fragen'}
-          <p id="delete-question">Wirklich alles löschen? Deine Momente und die Person sind dann weg.</p>
-          <div class="row">
-            <button class="quiet" bind:this={keepButton} aria-describedby="delete-question" onclick={() => (deleting = 'nein')}>Behalten</button>
-            <button class="quiet" onclick={confirmDelete}>Ja, löschen</button>
-          </div>
-        {:else}
-          <button class="quiet" onclick={askDelete}>Alles löschen</button>
-        {/if}
-      </div>
+      {#if deleting === 'fragen'}
+        <p class="problem" id="delete-question">Wirklich alles löschen? Das lässt sich nicht rückgängig machen.</p>
+        <div class="row">
+          <button class="quiet" bind:this={keepButton} aria-describedby="delete-question" onclick={() => (deleting = 'nein')}>Behalten</button>
+          <button class="quiet" onclick={confirmDelete}>Ja, löschen</button>
+        </div>
+      {:else if items.length}
+        <button class="quiet" onclick={askDelete}>Alles löschen</button>
+      {/if}
+      <button class="quiet" onclick={closeData}>Zurück</button>
     {/if}
+  {:else if view === 'setup'}
+    <h1 bind:this={heading} tabindex="-1">Denk an drei Momente</h1>
+    <p class="muted">Nimm echte Momente, an die du dich gut erinnerst. Einer reicht für den Anfang.</p>
+    {#each MOMENTS as m (m.id)}
+      <label>
+        {m.label}
+        <textarea rows="2" maxlength={MAX_LENGTH} placeholder="Ort, Tag, was passiert ist" bind:value={moments[m.id]}></textarea>
+      </label>
+    {/each}
+
+    <h2>Wen möchtest du anrufen können?</h2>
+    <p class="muted">Der Knopf erscheint nur bei sehr hoher Anspannung. Du kannst das leer lassen.</p>
+    <label>
+      Name
+      <input type="text" autocomplete="off" maxlength={PERSON_MAX_LENGTH} bind:value={person.name} />
+    </label>
+    <label>
+      Telefonnummer
+      <input
+        type="tel" autocomplete="off" maxlength={PERSON_MAX_LENGTH}
+        bind:this={phoneField} bind:value={person.phone}
+        aria-invalid={problem !== '' && personProblem(person) !== null}
+      />
+    </label>
+    <p class="muted">Alles bleibt auf diesem Gerät.</p>
+
+    <div class="space"></div>
+    {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+    <button class="primary" onclick={save}>Speichern</button>
+    <button class="quiet" onclick={() => { reload(); restart(); }}>Abbrechen</button>
+
   {:else if step.kind === 'question'}
     {@const index = step.answers.length}
     {@const lens = LENSES[index]!}
@@ -204,6 +227,7 @@
     {#if step.range.high <= 3}
       <button class="quiet" onclick={edit}>Einrichten</button>
     {/if}
+    <button class="link" onclick={showData}>Deine Daten</button>
   {:else}
     <h1 bind:this={heading} tabindex="-1">Das lässt sich gerade nicht greifen.</h1>
     <p class="muted lead">Auch das ist in Ordnung. Versuch es später noch einmal.</p>
@@ -212,6 +236,7 @@
       <button class="quiet" onclick={back}>Zurück</button>
       <button class="quiet" onclick={restart}>Neu einschätzen</button>
     </div>
+    <button class="link" onclick={showData}>Deine Daten</button>
   {/if}
 </main>
 
@@ -258,9 +283,10 @@
   label { display: flex; flex-direction: column; gap: 0.5rem; font-size: 1.3rem; font-weight: 700; }
   textarea, input { width: 100%; padding: 0.875rem 1rem; border: 0; border-radius: 16px; background: var(--card); font-weight: 400; resize: none; }
   input { min-height: 3.75rem; }
-  .problem, .delete p { font-size: 1.25rem; line-height: 1.4; }
-  .delete { display: flex; flex-direction: column; gap: 0.75rem; margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--line); }
-  .delete > .quiet { flex: none; }
+  .problem { font-size: 1.25rem; line-height: 1.4; }
+  .stored { gap: 0.5rem; }
+  .stored li { display: block; min-height: 0; padding: 0.875rem 1rem; border-radius: 16px; background: var(--card); overflow-wrap: anywhere; }
+  .link { align-self: center; min-height: 2.75rem; padding: 0 1rem; background: none; color: var(--muted); font-size: 1.1rem; text-decoration: underline; text-underline-offset: 0.2em; }
   textarea::placeholder { color: var(--muted); opacity: 1; }
   /* Kleine Handys: alle Antworten ohne Scrollen. */
   @media (max-height: 760px) {
