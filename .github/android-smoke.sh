@@ -36,6 +36,11 @@ tap() {
   fail "$1"
 }
 read -r W H < <(adb shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+' | tr x ' ')
+# Veraltete WebView: Erklärung statt leerem Bildschirm
+adb install -r /tmp/zu-alt.apk
+adb shell am start -W -n $PKG/.MainActivity
+see "Die App kann gerade nicht starten."; shot 0-veraltet
+adb uninstall $PKG
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -W -n $PKG/.MainActivity
 see "Was macht dein Körper?"; shot 1-start
