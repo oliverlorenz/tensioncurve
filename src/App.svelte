@@ -4,7 +4,8 @@
   import { adjust, isVeryHigh, label, LENSES, word, type Answer } from './lib/level';
   import { loadMoments, MAX_LENGTH, MOMENTS, saveMoments } from './lib/moments';
   import { callFor, loadPerson, PERSON_MAX_LENGTH, personProblem, savePerson } from './lib/person';
-  import { deleteAll } from './lib/storage';
+  import { inApp } from './lib/platform';
+  import { confirmed, deleteAll, storageReadable } from './lib/storage';
   import { storedItems } from './lib/stored';
   import {
     answerReview, cancelReminder, candidate, correct, forget, loadAssessments, record, reviewAvailable, reviewEnabled, setReview, when,
@@ -115,14 +116,14 @@
       return;
     }
     // Beide Teile schreiben, auch wenn der erste scheitert.
-    const ok = [saveMoments(moments), savePerson(person)].every(Boolean);
+    const ok = await confirmed(() => [saveMoments(moments), savePerson(person)].every(Boolean));
     if (ok && reviewAvailable() && wantsReview !== reviewEnabled() && !(await setReview(wantsReview))) {
       wantsReview = false;
       problem = 'Dein Handy erlaubt dieser App keine Mitteilungen. Du kannst das in den Android-Einstellungen ändern. Alles andere ist gespeichert.';
       return;
     }
     if (ok) restart();
-    else problem = 'Speichern hat nicht geklappt. Vielleicht sperrt der Browser den Speicher.';
+    else problem = `Speichern hat nicht geklappt. ${inApp ? 'Starte die App neu und versuch es noch einmal.' : 'Vielleicht sperrt der Browser den Speicher.'}`;
   }
   async function askDelete() {
     deleting = 'fragen';
@@ -130,15 +131,15 @@
     await tick();
     keepButton?.focus();
   }
-  function confirmDelete() {
-    if (deleteAll()) {
+  async function confirmDelete() {
+    if (await confirmed(deleteAll)) {
       void cancelReminder();
       reload();
       deleting = 'fertig';
       focusHeading();
     } else {
       deleting = 'nein';
-      problem = 'Löschen hat nicht geklappt. Du kannst die Daten dieser Seite auch im Browser löschen.';
+      problem = `Löschen hat nicht geklappt. ${inApp ? 'Du kannst die Daten dieser App auch in den Android-Einstellungen löschen.' : 'Du kannst die Daten dieser Seite auch im Browser löschen.'}`;
     }
   }
   // Zurück-Geste und Kachel der Android-App
@@ -170,7 +171,9 @@
     {:else}
       {@const items = storedItems(moments, person, loadAssessments())}
       <h1 bind:this={heading} tabindex="-1">Deine Daten</h1>
-      {#if items.length}
+      {#if !storageReadable()}
+        <p class="muted lead">Der Speicher lässt sich gerade nicht lesen. Starte die App neu. Hilft das nicht, kannst du die Daten dieser App in den Android-Einstellungen löschen.</p>
+      {:else if items.length}
         <p class="muted lead">Das ist auf diesem Gerät gespeichert. Es verlässt das Gerät nicht.</p>
         <ul class="stored">{#each items as item (item)}<li>{item}</li>{/each}</ul>
       {:else}
