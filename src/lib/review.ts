@@ -1,6 +1,6 @@
 /** Rückblick am nächsten Tag (Issue #14). Nur in der Android-App, weil Mitteilungen sonst einen Server bräuchten. */
 import { isVeryHigh, type Answer, type LensId, type Range } from './level';
-import { loadJson, removeEntry, saveJson } from './storage';
+import { confirmed, loadJson, removeEntry, saveJson } from './storage';
 
 export type Fit = 'mehr' | 'passt' | 'weniger' | 'unklar';
 
@@ -103,10 +103,10 @@ export async function setReview(on: boolean): Promise<boolean> {
   if (!reminder) return !on;
   if (on) {
     if (!(await reminder.allow())) return false;
-    return saveJson(SWITCH, true);
+    return confirmed(() => saveJson(SWITCH, true));
   }
   await reminder.cancel();
-  return removeEntry(SWITCH);
+  return confirmed(() => removeEntry(SWITCH));
 }
 
 export const cancelReminder = async (): Promise<void> => void (await reminder?.cancel().catch(() => {}));
