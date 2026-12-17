@@ -2,14 +2,30 @@
   import { tick } from 'svelte';
   import { answer, answerComparison, start, type Step } from './lib/flow';
   import { adjust, isVeryHigh, label, LENSES, word, type Answer } from './lib/level';
-  import { hasMoments, loadMoments, MAX_LENGTH, MOMENTS, saveMoments } from './lib/moments';
+  import { loadMoments, MAX_LENGTH, MOMENTS, saveMoments } from './lib/moments';
+  import { callFor, loadPerson, PERSON_MAX_LENGTH, personProblem, savePerson } from './lib/person';
+  import { deleteAll } from './lib/storage';
+  import { storedItems } from './lib/stored';
+  import {
+    answerReview, cancelReminder, candidate, correct, forget, loadAssessments, record, reviewAvailable, reviewEnabled, setReview, when,
+    type Assessment, type Fit,
+  } from './lib/review';
+  import { handle } from './lib/signals';
   import Tension from './lib/Tension.svelte';
 
   let moments = $state(loadMoments());
+  let person = $state(loadPerson());
   let step = $state.raw<Step>(start());
   let history = $state.raw<Step[]>([]);
-  let editing = $state(false);
-  let saveFailed = $state(false);
+  let view = $state<'flow' | 'setup' | 'data' | 'review'>('flow');
+  /** Kennung der gemerkten Einschätzung, solange ihr Ergebnis zu sehen ist. */
+  let recorded: number | null = null;
+  let wantsReview = $state(reviewEnabled());
+  let review = $state.raw<{ of: Assessment; part: 'passt' | 'verraten' | 'danke' } | null>(null);
+  let problem = $state('');
+  let deleting = $state<'nein' | 'fragen' | 'fertig'>('nein');
+  let phoneField = $state<HTMLInputElement>();
+  let keepButton = $state<HTMLButtonElement>();
   let heading = $state<HTMLElement>();
 
   // Screenreader lesen nach jedem Wechsel die neue Überschrift.
@@ -21,45 +37,219 @@
   function go(next: Step) {
     history = [...history, step];
     step = next;
+    if (next.kind === 'result') recorded = record(next.range, next.answers);
     focusHeading();
   }
   function back() {
     const previous = history.at(-1);
     if (!previous) return;
+    if (recorded !== null) forget(recorded);
+    recorded = null;
     history = history.slice(0, -1);
     step = previous;
     focusHeading();
   }
   function restart() {
+    recorded = null;
+    review = null;
     history = [];
     step = start();
-    editing = false;
+    view = 'flow';
     focusHeading();
   }
   function shift(direction: -1 | 1) {
-    if (step.kind === 'result') step = { ...step, range: adjust(step.range, direction) };
+    if (step.kind !== 'result') return;
+    step = { ...step, range: adjust(step.range, direction) };
+    if (recorded !== null) correct(recorded, step.range);
   }
-  function save() {
-    saveFailed = !saveMoments(moments);
-    if (!saveFailed) restart();
+  function edit() {
+    view = 'setup';
+    problem = '';
+    focusHeading();
   }
+  function showData() {
+    reload();
+    view = 'data';
+    problem = '';
+    deleting = 'nein';
+    focusHeading();
+  }
+  /** Zurück zu dem Screen, von dem aus die Daten geöffnet wurden. */
+  function closeData() {
+    if (deleting === 'fertig') return restart();
+    view = 'flow';
+    focusHeading();
+  }
+  function reload() {
+    moments = loadMoments();
+    person = loadPerson();
+    wantsReview = reviewEnabled();
+  }
+  function cancelSetup() {
+    reload();
+    restart();
+  }
+  function openReview() {
+    const of = candidate(loadAssessments());
+    restart();
+    if (!of) return;
+    review = { of, part: 'passt' };
+    view = 'review';
+  }
+  function judge(fit: Fit) {
+    if (!review) return;
+    answerReview(review.of.at, { fit });
+    review = { ...review, part: fit === 'unklar' ? 'danke' : 'verraten' };
+    focusHeading();
+  }
+  function reveal(lens: Assessment['lens']) {
+    if (!review) return;
+    answerReview(review.of.at, { lens });
+    review = { ...review, part: 'danke' };
+    focusHeading();
+  }
+  async function save() {
+    if (personProblem(person)) {
+      problem = 'Diese Telefonnummer lässt sich nicht wählen. Bitte prüf sie noch einmal.';
+      phoneField?.focus();
+      return;
+    }
+    // Beide Teile schreiben, auch wenn der erste scheitert.
+    const ok = [saveMoments(moments), savePerson(person)].every(Boolean);
+    if (ok && reviewAvailable() && wantsReview !== reviewEnabled() && !(await setReview(wantsReview))) {
+      wantsReview = false;
+      problem = 'Dein Handy erlaubt dieser App keine Mitteilungen. Du kannst das in den Android-Einstellungen ändern. Alles andere ist gespeichert.';
+      return;
+    }
+    if (ok) restart();
+    else problem = 'Speichern hat nicht geklappt. Vielleicht sperrt der Browser den Speicher.';
+  }
+  async function askDelete() {
+    deleting = 'fragen';
+    problem = '';
+    await tick();
+    keepButton?.focus();
+  }
+  function confirmDelete() {
+    if (deleteAll()) {
+      void cancelReminder();
+      reload();
+      deleting = 'fertig';
+      focusHeading();
+    } else {
+      deleting = 'nein';
+      problem = 'Löschen hat nicht geklappt. Du kannst die Daten dieser Seite auch im Browser löschen.';
+    }
+  }
+  // Zurück-Geste und Kachel der Android-App
+  handle({
+    back() {
+      if (view === 'data') closeData();
+      else if (view === 'setup') cancelSetup();
+      else if (view === 'review') restart();
+      else if (history.length) back();
+      else return false;
+      return true;
+    },
+    start() {
+      reload();
+      restart();
+    },
+    review: openReview,
+  });
   const pick = (value: Answer) => go(answer(step, value, moments));
 </script>
 
 <main>
-  {#if editing}
+  {#if view === 'data'}
+    {#if deleting === 'fertig'}
+      <h1 bind:this={heading} tabindex="-1">Alles gelöscht.</h1>
+      <p class="muted lead">Auf diesem Gerät ist nichts mehr von dir gespeichert.</p>
+      <div class="space"></div>
+      <button class="primary" onclick={closeData}>Weiter</button>
+    {:else}
+      {@const items = storedItems(moments, person, loadAssessments())}
+      <h1 bind:this={heading} tabindex="-1">Deine Daten</h1>
+      {#if items.length}
+        <p class="muted lead">Das ist auf diesem Gerät gespeichert. Es verlässt das Gerät nicht.</p>
+        <ul class="stored">{#each items as item (item)}<li>{item}</li>{/each}</ul>
+      {:else}
+        <p class="muted lead">Auf diesem Gerät ist nichts von dir gespeichert.</p>
+      {/if}
+      <div class="space"></div>
+      {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+      {#if deleting === 'fragen'}
+        <p class="problem" id="delete-question">Wirklich alles löschen? Das lässt sich nicht rückgängig machen.</p>
+        <div class="row">
+          <button class="quiet" bind:this={keepButton} aria-describedby="delete-question" onclick={() => (deleting = 'nein')}>Behalten</button>
+          <button class="quiet" onclick={confirmDelete}>Ja, löschen</button>
+        </div>
+      {:else if items.length}
+        <button class="quiet" onclick={askDelete}>Alles löschen</button>
+      {/if}
+      <button class="quiet" onclick={closeData}>Zurück</button>
+    {/if}
+  {:else if view === 'review' && review}
+    {#if review.part === 'passt'}
+      <p class="muted lead">{when(review.of.at)}</p>
+      <h1 bind:this={heading} tabindex="-1">Das war eine <span class="nowrap">{label(review.of)}.</span> Passt das im Rückblick?</h1>
+      <div class="space"></div>
+      <button class="choice" onclick={() => judge('mehr')}>Es war mehr</button>
+      <button class="choice" onclick={() => judge('passt')}>Passt</button>
+      <button class="choice" onclick={() => judge('weniger')}>Es war weniger</button>
+      <div class="row">
+        <button class="quiet" onclick={restart}>Lieber neu einschätzen</button>
+        <button class="quiet" onclick={() => judge('unklar')}>Weiß nicht mehr</button>
+      </div>
+    {:else if review.part === 'verraten'}
+      <h1 bind:this={heading} tabindex="-1">Was hat dich am ehesten verraten?</h1>
+      <div class="space"></div>
+      {#each LENSES as l (l.id)}<button class="choice" onclick={() => reveal(l.id)}>{l.name}</button>{/each}
+      <button class="quiet" onclick={() => reveal('unklar')}>Weiß nicht</button>
+    {:else}
+      <h1 bind:this={heading} tabindex="-1">Danke, das war alles.</h1>
+      <div class="space"></div>
+      <button class="quiet" onclick={restart}>Neu einschätzen</button>
+    {/if}
+  {:else if view === 'setup'}
     <h1 bind:this={heading} tabindex="-1">Denk an drei Momente</h1>
-    <p class="muted">Nimm echte Momente, an die du dich gut erinnerst. Einer reicht für den Anfang. Sie bleiben auf diesem Gerät.</p>
+    <p class="muted">Nimm echte Momente, an die du dich gut erinnerst. Einer reicht für den Anfang.</p>
     {#each MOMENTS as m (m.id)}
       <label>
         {m.label}
         <textarea rows="2" maxlength={MAX_LENGTH} placeholder="Ort, Tag, was passiert ist" bind:value={moments[m.id]}></textarea>
       </label>
     {/each}
+
+    <h2>Wen möchtest du anrufen können?</h2>
+    <p class="muted">Der Knopf erscheint nur bei sehr hoher Anspannung. Du kannst das leer lassen.</p>
+    <label>
+      Name
+      <input type="text" autocomplete="off" maxlength={PERSON_MAX_LENGTH} bind:value={person.name} />
+    </label>
+    <label>
+      Telefonnummer
+      <input
+        type="tel" autocomplete="off" maxlength={PERSON_MAX_LENGTH}
+        bind:this={phoneField} bind:value={person.phone}
+        aria-invalid={problem !== '' && personProblem(person) !== null}
+      />
+    </label>
+    {#if reviewAvailable()}
+      <h2>Am nächsten Tag zurückschauen?</h2>
+      <label class="switch">
+        <input type="checkbox" bind:checked={wantsReview} />
+        Rückblick per Mitteilung
+      </label>
+      <p class="muted">Zwei kurze Fragen, ob das Level gepasst hat. Dafür merkt sich die App deine Einschätzungen. Nach sehr hoher Anspannung fragt sie nicht.</p>
+    {/if}
+    <p class="muted">Alles bleibt auf diesem Gerät.</p>
+
     <div class="space"></div>
-    {#if saveFailed}<p role="alert">Speichern hat nicht geklappt. Vielleicht sperrt der Browser den Speicher.</p>{/if}
+    {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
     <button class="primary" onclick={save}>Speichern</button>
-    <button class="quiet" onclick={() => { moments = loadMoments(); restart(); }}>Abbrechen</button>
+    <button class="quiet" onclick={cancelSetup}>Abbrechen</button>
+
   {:else if step.kind === 'question'}
     {@const index = step.answers.length}
     {@const lens = LENSES[index]!}
@@ -94,6 +284,7 @@
     </div>
   {:else if step.kind === 'result'}
     {@const veryHigh = isVeryHigh(step.range)}
+    {@const call = veryHigh ? callFor(person) : null}
     <h1 class="plain muted" bind:this={heading} tabindex="-1">Deine Anspannung</h1>
     <div aria-live="polite">
       <p class="number">{label(step.range)}</p>
@@ -114,6 +305,7 @@
       </ul>
     {/if}
     <div class="space"></div>
+    {#if call}<a class="primary" href={call.href}>{call.label}</a>{/if}
     {#if !veryHigh}
       <div class="row">
         <button class="quiet big" onclick={() => shift(-1)}>Eher weniger</button>
@@ -125,10 +317,9 @@
       <button class="quiet" onclick={restart}>Neu einschätzen</button>
     </div>
     {#if step.range.high <= 3}
-      <button class="quiet" onclick={() => { editing = true; focusHeading(); }}>
-        {hasMoments(moments) ? 'Eigene Erlebnisse ändern' : 'Eigene Erlebnisse festlegen'}
-      </button>
+      <button class="quiet" onclick={edit}>Einrichten</button>
     {/if}
+    <button class="link" onclick={showData}>Deine Daten</button>
   {:else}
     <h1 bind:this={heading} tabindex="-1">Das lässt sich gerade nicht greifen.</h1>
     <p class="muted lead">Auch das ist in Ordnung. Versuch es später noch einmal.</p>
@@ -137,6 +328,7 @@
       <button class="quiet" onclick={back}>Zurück</button>
       <button class="quiet" onclick={restart}>Neu einschätzen</button>
     </div>
+    <button class="link" onclick={showData}>Deine Daten</button>
   {/if}
 </main>
 
@@ -148,7 +340,7 @@
     max-width: 30rem;
     min-height: 100dvh;
     margin: 0 auto;
-    padding: max(2rem, env(safe-area-inset-top)) 1.25rem max(1.5rem, env(safe-area-inset-bottom));
+    padding: max(2rem, env(safe-area-inset-top) + 1rem) 1.25rem max(1.5rem, env(safe-area-inset-bottom) + 0.5rem);
   }
   h1 { font-size: 2.1rem; line-height: 1.2; text-wrap: balance; overflow-wrap: anywhere; }
   h1.moment { font-size: 2.5rem; }
@@ -168,6 +360,8 @@
     font-size: 1.5rem; font-weight: 700; line-height: 1.2; text-align: left;
   }
   .choice { min-height: 5.75rem; border-radius: 20px; background: var(--card); font-size: 1.6rem; font-weight: 700; }
+  h2 { margin: 1.5rem 0 0; font-size: 1.6rem; line-height: 1.2; }
+  a.primary { display: flex; align-items: center; justify-content: center; padding: 0.75rem 1rem; text-align: center; text-decoration: none; overflow-wrap: anywhere; }
   .primary { min-height: 4.5rem; border-radius: 20px; background: var(--accent); color: var(--ground); font-size: 1.5rem; font-weight: 700; }
   .row { display: flex; gap: 0.75rem; }
   .quiet { flex: 1 1 0; min-height: 3.75rem; padding: 0.4rem 0.6rem; border: 2px solid var(--line); border-radius: 18px; background: none; font-size: 1.2rem; line-height: 1.15; }
@@ -179,11 +373,19 @@
   ul { display: flex; flex-direction: column; gap: 0.25rem; margin: 0; padding: 0; list-style: none; }
   li { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: 0.75rem; align-items: center; min-height: 2.5rem; font-size: 1.25rem; }
   label { display: flex; flex-direction: column; gap: 0.5rem; font-size: 1.3rem; font-weight: 700; }
-  textarea { width: 100%; padding: 0.875rem 1rem; border: 0; border-radius: 16px; background: var(--card); font-weight: 400; resize: none; }
+  textarea, input { width: 100%; padding: 0.875rem 1rem; border: 0; border-radius: 16px; background: var(--card); font-weight: 400; resize: none; }
+  input { min-height: 3.75rem; }
+  .problem { font-size: 1.25rem; line-height: 1.4; }
+  .nowrap { white-space: nowrap; }
+  .switch { flex-direction: row; align-items: center; gap: 1rem; min-height: 3.75rem; padding: 0 1rem; border-radius: 16px; background: var(--card); }
+  .switch input { flex: none; width: 1.75rem; height: 1.75rem; min-height: 0; margin: 0; accent-color: var(--accent); }
+  .stored { gap: 0.5rem; }
+  .stored li { display: block; min-height: 0; padding: 0.875rem 1rem; border-radius: 16px; background: var(--card); overflow-wrap: anywhere; }
+  .link { align-self: center; min-height: 2.75rem; padding: 0 1rem; background: none; color: var(--muted); font-size: 1.1rem; text-decoration: underline; text-underline-offset: 0.2em; }
   textarea::placeholder { color: var(--muted); opacity: 1; }
   /* Kleine Handys: alle Antworten ohne Scrollen. */
   @media (max-height: 760px) {
-    main { gap: 0.75rem; padding-block: max(1.25rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-bottom)); }
+    main { gap: 0.75rem; padding-block: max(1.25rem, env(safe-area-inset-top) + 0.5rem) max(1rem, env(safe-area-inset-bottom) + 0.5rem); }
     .options { gap: 0.5rem; }
     .option { min-height: 5rem; padding-block: 0.6rem; }
     .option :global(svg) { height: 26px; }

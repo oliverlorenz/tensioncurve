@@ -10,7 +10,7 @@ Das Konzept steht in den [Issues](https://github.com/oliverlorenz/tensioncurve/i
 
 ## Entwickeln
 
-Voraussetzung: Node 22 oder neuer.
+Voraussetzung: Node 24 oder neuer.
 
 ```bash
 npm install
@@ -25,8 +25,47 @@ npm run preview  # gebaute App ansehen, mit Offline-Speicher
 |---|---|
 | `src/lib/level.ts` | Fragen, Werte und Auswertung |
 | `src/lib/moments.ts` | eigene Erlebnisse und Gegenprobe |
+| `src/lib/person.ts` | Person zum Anrufen |
+| `src/lib/storage.ts`, `stored.ts` | Speicher auf dem Gerät, Übersicht und „Alles löschen“ |
+| `src/lib/review.ts` | Rückblick am nächsten Tag, nur Android |
 | `src/lib/flow.ts` | Reihenfolge der Schritte |
 | `src/App.svelte` | Oberfläche |
+| `src/lib/native.ts`, `signals.ts` | Anbindung an die Android-App |
 | `src/sw.template.js` | Offline-Speicher |
 
 `dist/` lässt sich auf jeden Webserver mit HTTPS legen. Ohne HTTPS gibt es keinen Offline-Speicher.
+
+## Android
+
+Die Android-App verpackt dieselbe Web-App mit Capacitor. Dazu kommt eine Kachel in den Schnelleinstellungen, die direkt die erste Frage öffnet.
+
+```bash
+npm run android  # Web-App bauen und in das Android-Projekt übernehmen
+```
+
+Danach `android/` in Android Studio öffnen. Ohne Android Studio: GitHub baut bei jedem Pull Request eine Test-App, herunterladbar unter „Artifacts“ des Laufs.
+
+Die Test-App von GitHub ist bei jedem Lauf anders signiert. Vor einem Update muss die alte deinstalliert werden, dabei gehen die Einträge verloren.
+
+Einträge werden nicht in die Cloud gesichert. Ab Android 12 ziehen sie beim direkten Handywechsel mit um.
+
+## Ausliefern
+
+Jede Änderung auf `main` baut das Image `ghcr.io/oliverlorenz/tensioncurve:latest` für amd64 und arm64.
+
+Auf dem Server:
+
+1. [`deploy/compose.yaml`](deploy/compose.yaml) ablegen.
+2. Solange das Repository privat ist, einmal anmelden. Nötig ist ein klassisches GitHub-Token, das nur `read:packages` darf:
+   ```bash
+   docker login ghcr.io -u oliverlorenz
+   ```
+3. Starten und später genauso aktualisieren:
+   ```bash
+   docker compose pull && docker compose up -d
+   ```
+4. Im Reverse-Proxy `tensioncurve.oliverlorenz.com` mit HTTPS auf `127.0.0.1:8080` leiten.
+
+Der Container schreibt keine Zugriffe mit. Der Reverse-Proxy davor kann das trotzdem tun.
+
+Während der Testphase bittet die App Suchmaschinen, sie nicht zu listen. Vor der Veröffentlichung die Zeile `X-Robots-Tag` in `deploy/headers.conf` entfernen.

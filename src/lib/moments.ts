@@ -1,5 +1,6 @@
 /** Eigene Erlebnisse und Gegenprobe (Issue #5). */
 import { middle, type Range } from './level';
+import { loadFields, saveFields } from './storage';
 
 export const MOMENTS = [
   { id: 'ruhig', level: 2, label: 'Da war ich ruhig' },
@@ -37,31 +38,6 @@ export function compare(anchor: Anchor, c: Comparison): Range {
   return { low: Math.max(1, anchor.level - 2), high: Math.max(1, anchor.level - 1) };
 }
 
-const KEY = 'tensioncurve.moments';
-
 /** Bleibt auf dem Gerät. Ohne Speicher funktioniert die App weiter, nur ohne Gegenprobe. */
-export function loadMoments(): Moments {
-  const result = emptyMoments();
-  try {
-    const raw: unknown = JSON.parse(localStorage.getItem(KEY) ?? '{}');
-    if (raw && typeof raw === 'object') {
-      for (const { id } of MOMENTS) {
-        const value = (raw as Record<string, unknown>)[id];
-        if (typeof value === 'string') result[id] = value.slice(0, MAX_LENGTH);
-      }
-    }
-  } catch {
-    // Speicher gesperrt oder beschädigt
-  }
-  return result;
-}
-
-export function saveMoments(moments: Moments): boolean {
-  try {
-    if (hasMoments(moments)) localStorage.setItem(KEY, JSON.stringify(moments));
-    else localStorage.removeItem(KEY);
-    return true;
-  } catch {
-    return false;
-  }
-}
+export const loadMoments = (): Moments => loadFields('moments', emptyMoments(), MAX_LENGTH);
+export const saveMoments = (m: Moments): boolean => saveFields('moments', m);
