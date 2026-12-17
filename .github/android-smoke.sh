@@ -36,9 +36,22 @@ tap() {
   fail "$1"
 }
 read -r W H < <(adb shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+' | tr x ' ')
+# Absturzhinweise anderer Apps dürfen den Test nicht verdecken.
+adb shell settings put global hide_error_dialogs 1
+
+# Veraltete WebView: Erklärung statt leerem Bildschirm
+adb install -r /tmp/zu-alt.apk
+adb shell am start -W -n $PKG/.MainActivity
+see "Die App kann gerade nicht starten."; shot 0-veraltet
+adb uninstall $PKG
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 if adb shell dumpsys package $PKG | grep -q android.permission.INTERNET; then fail "Keine Berechtigung für das Internet"; fi
 echo "ok: keine Berechtigung für das Internet"
+# Version aus package.json, Code aus dem Lauf
+adb shell dumpsys package $PKG > shots/paket.txt
+want="versionName=$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')"
+grep -q "$want" shots/paket.txt && grep -q "versionCode=$VERSION_CODE " shots/paket.txt || fail "$want, versionCode=$VERSION_CODE"
+echo "ok: $want, versionCode=$VERSION_CODE"
 adb shell am start -W -n $PKG/.MainActivity
 see "Was macht dein Körper?"; shot 1-start
 tap "Taub, wie abgeschnitten"; see "Kannst du gerade kurz abwarten?"
@@ -63,7 +76,12 @@ adb shell settings put global auto_time 0
 adb shell "date -u @$(( $(adb shell date +%s | tr -d '\r') + 172800 ))"
 adb shell am broadcast -a android.intent.action.TIME_SET >/dev/null || true
 for _ in $(seq 1 30); do if adb shell dumpsys notification --noredact | grep -q "Kurzer R"; then echo "ok: Mitteilung"; break; fi; sleep 3; done
-adb shell cmd statusbar expand-notifications; sleep 2; shot 5-mitteilung
-tap "Kurzer Rückblick"
+# Nicht über tap: Beim Scrollen würde die Leiste zugehen.
+for _ in $(seq 1 10); do
+  adb shell cmd statusbar expand-notifications; sleep 3
+  at=$(middle "Kurzer Rückblick")
+  if [ -n "$at" ]; then shot 5-mitteilung; echo "tippe: Kurzer Rückblick ($at)"; adb shell input tap $at; break; fi
+  adb shell cmd statusbar collapse; sleep 2
+done
 see "Passt das im Rückblick?"; shot 6-rueckblick
 tap "Passt"; tap "Gedanken"; see "Danke, das war alles."
