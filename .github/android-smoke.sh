@@ -45,6 +45,8 @@ adb shell am start -W -n $PKG/.MainActivity
 see "Die App kann gerade nicht starten."; shot 0-veraltet
 adb uninstall $PKG
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+if adb shell dumpsys package $PKG | grep -q android.permission.INTERNET; then fail "Keine Berechtigung für das Internet"; fi
+echo "ok: keine Berechtigung für das Internet"
 # Version aus package.json, Code aus dem Lauf
 adb shell dumpsys package $PKG > shots/paket.txt
 want="versionName=$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')"

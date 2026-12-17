@@ -47,7 +47,7 @@ Danach `android/` in Android Studio öffnen. Ohne Android Studio: GitHub baut be
 
 Die Test-App von GitHub ist bei jedem Lauf anders signiert. Vor einem Update muss die alte deinstalliert werden, dabei gehen die Einträge verloren.
 
-Einträge werden nicht in die Cloud gesichert. Ab Android 12 ziehen sie beim direkten Handywechsel mit um.
+Die App hat keine Berechtigung für das Internet und kann deshalb nichts senden. Einträge werden nicht in die Cloud gesichert. Ab Android 12 ziehen sie beim direkten Handywechsel mit um.
 
 ## Ausliefern
 
