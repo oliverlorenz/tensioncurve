@@ -37,6 +37,11 @@ tap() {
 }
 read -r W H < <(adb shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+' | tr x ' ')
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+# Version aus package.json, Code aus dem Lauf
+adb shell dumpsys package $PKG > shots/paket.txt
+want="versionName=$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')"
+grep -q "$want" shots/paket.txt && grep -q "versionCode=$VERSION_CODE " shots/paket.txt || fail "$want, versionCode=$VERSION_CODE"
+echo "ok: $want, versionCode=$VERSION_CODE"
 adb shell am start -W -n $PKG/.MainActivity
 see "Was macht dein Körper?"; shot 1-start
 tap "Taub, wie abgeschnitten"; see "Kannst du gerade kurz abwarten?"

@@ -29,6 +29,9 @@ jobs:
   android:
     needs: test
     runs-on: ubuntu-latest
+    env:
+      # Steigt mit jedem Lauf. Google Play verlangt für jede neue Version einen höheren Wert.
+      VERSION_CODE: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

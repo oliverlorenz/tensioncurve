@@ -7,14 +7,18 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
+// Die Versionsnummer steht nur in package.json. Der fortlaufende Code kommt aus dem GitHub-Lauf.
+def appVersion = new groovy.json.JsonSlurper().parse(rootProject.file('../package.json')).version
+def appVersionCode = (System.getenv('VERSION_CODE') ?: '1').toInteger()
+
 android {
     namespace = "com.oliverlorenz.tensioncurve"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "com.oliverlorenz.tensioncurve"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode appVersionCode
+        versionName appVersion
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
