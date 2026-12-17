@@ -6,6 +6,7 @@
   import { callFor, loadPerson, PERSON_MAX_LENGTH, personProblem, savePerson } from './lib/person';
   import { deleteAll } from './lib/storage';
   import { storedItems } from './lib/stored';
+  import { handle } from './lib/signals';
   import Tension from './lib/Tension.svelte';
 
   let moments = $state(loadMoments());
@@ -68,6 +69,10 @@
     moments = loadMoments();
     person = loadPerson();
   }
+  function cancelSetup() {
+    reload();
+    restart();
+  }
   function save() {
     if (personProblem(person)) {
       problem = 'Diese Telefonnummer lässt sich nicht wählen. Bitte prüf sie noch einmal.';
@@ -95,6 +100,20 @@
       problem = 'Löschen hat nicht geklappt. Du kannst die Daten dieser Seite auch im Browser löschen.';
     }
   }
+  // Zurück-Geste und Kachel der Android-App
+  handle({
+    back() {
+      if (view === 'data') closeData();
+      else if (view === 'setup') cancelSetup();
+      else if (history.length) back();
+      else return false;
+      return true;
+    },
+    start() {
+      reload();
+      restart();
+    },
+  });
   const pick = (value: Answer) => go(answer(step, value, moments));
 </script>
 
@@ -156,7 +175,7 @@
     <div class="space"></div>
     {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
     <button class="primary" onclick={save}>Speichern</button>
-    <button class="quiet" onclick={() => { reload(); restart(); }}>Abbrechen</button>
+    <button class="quiet" onclick={cancelSetup}>Abbrechen</button>
 
   {:else if step.kind === 'question'}
     {@const index = step.answers.length}
@@ -248,7 +267,7 @@
     max-width: 30rem;
     min-height: 100dvh;
     margin: 0 auto;
-    padding: max(2rem, env(safe-area-inset-top)) 1.25rem max(1.5rem, env(safe-area-inset-bottom));
+    padding: max(2rem, env(safe-area-inset-top) + 1rem) 1.25rem max(1.5rem, env(safe-area-inset-bottom) + 0.5rem);
   }
   h1 { font-size: 2.1rem; line-height: 1.2; text-wrap: balance; overflow-wrap: anywhere; }
   h1.moment { font-size: 2.5rem; }
@@ -290,7 +309,7 @@
   textarea::placeholder { color: var(--muted); opacity: 1; }
   /* Kleine Handys: alle Antworten ohne Scrollen. */
   @media (max-height: 760px) {
-    main { gap: 0.75rem; padding-block: max(1.25rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-bottom)); }
+    main { gap: 0.75rem; padding-block: max(1.25rem, env(safe-area-inset-top) + 0.5rem) max(1rem, env(safe-area-inset-bottom) + 0.5rem); }
     .options { gap: 0.5rem; }
     .option { min-height: 5rem; padding-block: 0.6rem; }
     .option :global(svg) { height: 26px; }
