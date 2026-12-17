@@ -25,6 +25,8 @@ npm run preview  # gebaute App ansehen, mit Offline-Speicher
 |---|---|
 | `src/lib/level.ts` | Fragen, Werte und Auswertung |
 | `src/lib/moments.ts` | eigene Erlebnisse und Gegenprobe |
+| `src/lib/person.ts` | Person zum Anrufen |
+| `src/lib/storage.ts` | Speicher auf dem Gerät, „Alles löschen“ |
 | `src/lib/flow.ts` | Reihenfolge der Schritte |
 | `src/App.svelte` | Oberfläche |
 | `src/sw.template.js` | Offline-Speicher |
