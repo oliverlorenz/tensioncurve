@@ -37,6 +37,8 @@ tap() {
 }
 read -r W H < <(adb shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+' | tr x ' ')
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+if adb shell dumpsys package $PKG | grep -q android.permission.INTERNET; then fail "Keine Berechtigung für das Internet"; fi
+echo "ok: keine Berechtigung für das Internet"
 adb shell am start -W -n $PKG/.MainActivity
 see "Was macht dein Körper?"; shot 1-start
 tap "Taub, wie abgeschnitten"; see "Kannst du gerade kurz abwarten?"
