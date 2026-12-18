@@ -85,10 +85,13 @@ jobs:
           ./gradlew assembleDebug --console=plain
           mv app/build/outputs/apk/debug/app-debug.apk /tmp/zu-alt.apk
         working-directory: android
+      # Ohne ZIP: Der Name der Datei ist der Name des Artifacts, und sie lässt sich direkt laden und installieren.
+      - name: APK benennen
+        run: cp /tmp/app.apk /tmp/anspannung-${{ github.run_number }}.apk
       - uses: actions/upload-artifact@v7
         with:
-          name: anspannung-${{ github.run_number }}
-          path: /tmp/app.apk
+          path: /tmp/anspannung-${{ github.run_number }}.apk
+          archive: false
       # Damit Fehlermeldungen aus der verkleinerten App lesbar bleiben.
       - uses: actions/upload-artifact@v7
         with:
