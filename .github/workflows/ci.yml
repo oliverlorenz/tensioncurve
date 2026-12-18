@@ -171,3 +171,15 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # Ein einziger Pflicht-Check für das Ruleset auf main (Issue #66).
+  # Übersprungene Jobs zählen als bestanden, nur Fehler und Abbrüche nicht.
+  ci-result:
+    name: CI result
+    if: always()
+    needs: [test, android, probe, image]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Scheitern, wenn ein Job gescheitert ist oder abgebrochen wurde
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
