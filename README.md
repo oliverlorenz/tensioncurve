@@ -6,7 +6,7 @@ Sie fragt nicht nach der Zahl. Sie zeigt Zeichen („Herz rast“, „Gedanken k
 
 Die Zuordnung von Antworten zu Zahlen ist ein Entwurf und fachlich nicht geprüft. Die App stellt keine Diagnose und ersetzt keine Therapie.
 
-Das Konzept steht in den [Issues](https://github.com/oliverlorenz/tensioncurve/issues).
+Das Konzept steht in den [Issues](https://github.com/oliverlorenz/tensioncurve/issues). Sicherheitslücken bitte privat melden, siehe [SECURITY.md](SECURITY.md).
 
 ## Entwickeln
 
