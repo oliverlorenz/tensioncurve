@@ -30,6 +30,8 @@ export interface Mine {
   timing: Record<string, Timing>;
   /** Verschiebung aus dem Rückblick pro Zeichen. */
   learned: Record<string, number>;
+  /** Wie oft ein Zeichen schon gewählt wurde. Danach ist die Auswahl sortiert. */
+  used: Record<string, number>;
 }
 
 export const OWN_MAX_LENGTH = 40;
@@ -39,7 +41,9 @@ export const MIN_SIGNS = 3;
 export const LEARN_STEP = 0.4;
 export const LEARN_LIMIT = 2;
 
-export const emptyMine = (): Mine => ({ known: null, own: [], timing: {}, learned: {} });
+export const emptyMine = (): Mine => ({ known: null, own: [], timing: {}, learned: {}, used: {} });
+/** Mehr merkt sich die App nicht, so bleibt die Zahl überschaubar. */
+export const USED_MAX = 9999;
 export const isSetUp = (m: Mine): boolean => m.known !== null;
 export const basicIds = (): string[] => SIGNS.filter((s) => s.basic).map((s) => s.id);
 
@@ -53,12 +57,14 @@ export interface Listed {
   /** Ohne Gelerntes. Sehr starke Zeichen lernen nicht. */
   base: number;
   own: boolean;
+  /** Wie oft schon gewählt. */
+  uses: number;
 }
 
 /** Standardzeichen, wie die Einrichtung sie sieht. */
 const makeStandard = (m: Mine, s: Sign): Listed => {
   const base = m.timing[s.id] ? timingWeight(m.timing[s.id]!) : s.weight;
-  return { id: s.id, text: s.text, group: s.group, base, weight: withLearned(base, m.learned[s.id] ?? 0), own: false };
+  return { id: s.id, text: s.text, group: s.group, base, weight: withLearned(base, m.learned[s.id] ?? 0), own: false, uses: m.used[s.id] ?? 0 };
 };
 
 const timingWeight = (t: Timing): number => TIMINGS.find((x) => x.id === t)!.weight;
@@ -71,7 +77,7 @@ function listAll(m: Mine): Listed[] {
   const standard = SIGNS.filter((s) => (known ? known.has(s.id) : s.basic)).map((s) => makeStandard(m, s));
   const own = m.own.map((o): Listed => {
     const base = timingWeight(o.timing);
-    return { id: o.id, text: o.text, group: o.group, base, weight: withLearned(base, m.learned[o.id] ?? 0), own: true };
+    return { id: o.id, text: o.text, group: o.group, base, weight: withLearned(base, m.learned[o.id] ?? 0), own: true, uses: m.used[o.id] ?? 0 };
   });
   return [...standard, ...own];
 }
@@ -82,9 +88,16 @@ export function listed(m: Mine): Listed[] {
   return all.length ? all : listAll(emptyMine());
 }
 
-/** Nach Gruppen, in der Reihenfolge der Gruppen. Ohne leere Gruppen. */
+/** Nach Gruppen, in der Reihenfolge der Gruppen. Ohne leere Gruppen. Innerhalb einer Gruppe stehen die am häufigsten gewählten vorn. */
 export const byGroup = (list: readonly Listed[]): { group: (typeof GROUPS)[number]; items: Listed[] }[] =>
-  GROUPS.map((group) => ({ group, items: list.filter((s) => s.group === group.id) })).filter((g) => g.items.length > 0);
+  GROUPS.map((group) => ({ group, items: list.filter((s) => s.group === group.id).sort((a, b) => b.uses - a.uses) })).filter((g) => g.items.length > 0);
+
+/** Zählt die gewählten Zeichen um eins hoch, jedes höchstens einmal. */
+export function countUse(m: Mine, ids: readonly string[]): Mine {
+  const used = { ...m.used };
+  for (const id of new Set(ids)) used[id] = Math.min(USED_MAX, (used[id] ?? 0) + 1);
+  return { ...m, used };
+}
 
 /**
  * Verschiebt die Gewichte der genannten Zeichen: `+1` heißt „es war mehr“, `-1` „es war weniger“.
@@ -131,6 +144,12 @@ export function loadMine(): Mine {
       if (valid.has(id) && typeof v === 'number' && Number.isFinite(v) && v !== 0) m.learned[id] = Math.max(-LEARN_LIMIT, Math.min(LEARN_LIMIT, v));
     }
   }
+  if (isRecord(raw.used)) {
+    const valid = new Set([...ids, ...m.own.map((o) => o.id)]);
+    for (const [id, v] of Object.entries(raw.used)) {
+      if (valid.has(id) && typeof v === 'number' && Number.isInteger(v) && v > 0) m.used[id] = Math.min(USED_MAX, v);
+    }
+  }
   return m;
 }
 
@@ -144,8 +163,9 @@ export function saveMine(m: Mine): boolean {
     own,
     timing: Object.fromEntries(Object.entries(m.timing).filter(([id]) => ids.has(id))),
     learned: Object.fromEntries(Object.entries(m.learned).filter(([id]) => valid.has(id))),
+    used: Object.fromEntries(Object.entries(m.used).filter(([id]) => valid.has(id))),
   };
-  const empty = clean.known === null && Object.keys(clean.learned).length === 0 && Object.keys(clean.timing).length === 0;
+  const empty = clean.known === null && Object.keys(clean.learned).length === 0 && Object.keys(clean.timing).length === 0 && Object.keys(clean.used).length === 0;
   return empty ? removeEntry('signs') : saveJson('signs', clean);
 }
 

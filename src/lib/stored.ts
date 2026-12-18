@@ -14,11 +14,13 @@ export function storedItems(moments: Moments, person: Person, assessments: reado
   }
   const contact = [person.name, person.phone].map((t) => t.trim()).filter(Boolean).join(', ');
   if (contact) items.push(`Zum Anrufen: ${contact}`);
-  if (mine && (isSetUp(mine) || Object.keys(mine.learned).length)) {
+  if (mine && (isSetUp(mine) || Object.keys(mine.learned).length || Object.keys(mine.used).length)) {
     const { known, own } = counts(mine);
     if (isSetUp(mine)) items.push(`Meine Zeichen: ${known}${own ? `, davon ${own} eigene` : ''}`);
     const rated = Object.keys(mine.timing).length;
     if (rated) items.push(`Von dir eingeordnet: ${rated === 1 ? '1 Zeichen' : `${rated} Zeichen`}`);
+    const used = Object.keys(mine.used).length;
+    if (used) items.push(`Wie oft gewählt, für die Sortierung: ${used === 1 ? '1 Zeichen' : `${used} Zeichen`}`);
     const learned = Object.keys(mine.learned).length;
     if (learned) items.push(`Aus dem Rückblick gelernt: ${learned === 1 ? '1 Zeichen' : `${learned} Zeichen`}`);
   }
