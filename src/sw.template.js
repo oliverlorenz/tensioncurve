@@ -5,6 +5,11 @@ self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(FILES)));
 });
 
+// Erst wenn der Nutzer den Hinweis antippt, sonst wechselt die Version mitten in einer Einschätzung (Issue #88).
+self.addEventListener('message', (event) => {
+  if (event.data === 'aktivieren') void self.skipWaiting();
+});
+
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
