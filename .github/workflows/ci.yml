@@ -208,3 +208,43 @@ jobs:
       - name: Scheitern, wenn ein Job gescheitert ist oder abgebrochen wurde
         if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         run: exit 1
+
+  # Grüne Dependabot-Updates von Werkzeugen gehen ohne Handarbeit nach dev (Issue #72).
+  # Nie automatisch: alles, was in der App landet. Svelte ist zwar eine Dev-Abhängigkeit,
+  # seine Laufzeit steckt aber im Bundle. @capacitor/cli gehört zum Android-Build.
+  auto-merge:
+    needs: [ci-result]
+    if: >-
+      !cancelled() &&
+      needs.ci-result.result == 'success' &&
+      github.event_name == 'pull_request' &&
+      github.actor == 'dependabot[bot]' &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.base.ref == 'dev'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+      - name: Patch und Minor von Werkzeugen und Actions mergen
+        if: >-
+          (steps.meta.outputs.update-type == 'version-update:semver-patch' ||
+          steps.meta.outputs.update-type == 'version-update:semver-minor') &&
+          ((steps.meta.outputs.package-ecosystem == 'npm_and_yarn' &&
+          steps.meta.outputs.dependency-type == 'direct:development' &&
+          !contains(steps.meta.outputs.dependency-names, '@capacitor/') &&
+          !contains(steps.meta.outputs.dependency-names, 'svelte')) ||
+          steps.meta.outputs.package-ecosystem == 'github_actions')
+        # Nur der getestete Stand. GitHub berechnet die Mergebarkeit verzögert, daher die Wiederholung.
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if gh pr merge --merge --match-head-commit "$HEAD_SHA" "$PR_URL"; then exit 0; fi
+            sleep 10
+          done
+          exit 1
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
