@@ -34,7 +34,13 @@ for n in re.findall(r"<node[^>]*>",sys.stdin.read()):
 tap() {
   for n in $(seq 1 14); do
     at=$(middle "$1")
-    if [ -n "$at" ]; then echo "tippe: $1 ($at)"; adb shell input tap $at; return; fi
+    # Erst tippen, wenn das Element stillsteht. Sonst trifft der Tipp die Stelle,
+    # an der es während des Scrollens nach oben gerade war (Issue #122).
+    if [ -n "$at" ]; then
+      sleep 0.5
+      if [ "$(middle "$1")" = "$at" ]; then echo "tippe: $1 ($at)"; adb shell input tap $at; return; fi
+      continue
+    fi
     # Erst warten, dann nach unten scrollen.
     if [ "$n" -gt 4 ]; then adb shell input swipe $((W/2)) $((H*6/10)) $((W/2)) $((H*35/100)) 400; fi
     sleep 1
@@ -54,11 +60,16 @@ adb uninstall $PKG
 adb install -r /tmp/app.apk
 if adb shell dumpsys package $PKG | grep -q android.permission.INTERNET; then fail "Keine Berechtigung für das Internet"; fi
 echo "ok: keine Berechtigung für das Internet"
-# Version aus package.json, Code aus dem Lauf
+# Version aus package.json, der Code folgt aus ihr wie in android/app/build.gradle (Issue #78).
 adb shell dumpsys package $PKG > shots/paket.txt
-want="versionName=$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')"
-grep -q "$want" shots/paket.txt && grep -q "versionCode=$VERSION_CODE " shots/paket.txt || fail "$want, versionCode=$VERSION_CODE"
-echo "ok: $want, versionCode=$VERSION_CODE"
+read -r version code < <(python3 -c '
+import json,re
+v=json.load(open("package.json"))["version"]
+a,b,c=map(int,re.split(r"[.+-]",v)[:3])
+print(v,a*1000000+b*10000+c*100)')
+want="versionName=$version"
+grep -q "$want" shots/paket.txt && grep -q "versionCode=$code " shots/paket.txt || fail "$want, versionCode=$code"
+echo "ok: $want, versionCode=$code"
 adb shell am start -W -n $PKG/.MainActivity
 see "Was ist gerade da?"; shot 1-start
 tap "Ich spüre gerade nichts"; tap "Fertig"; see "Sehr hoch angespannt"
@@ -103,3 +114,12 @@ tap "Später"; see "Momente und Anruf"
 adb logcat -d > shots/logcat.txt
 if grep -iE "content security policy|refused to" shots/logcat.txt | grep -iE "chromium|capacitor"; then fail "Keine Verstöße gegen die Content-Security-Policy"; fi
 echo "ok: Content-Security-Policy"
+
+# Mit 200 % Schrift bleiben Start und Ergebnis bedienbar (Issue #87).
+# Zuletzt, weil danach jeder Tipp anders liegt. tap scrollt, bis der Knopf ganz im Bild ist.
+adb shell settings put system font_scale 2.0
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.MainActivity
+see "Was ist gerade da?"; shot 8-schrift-start
+tap "Ich spüre gerade nichts"; tap "Fertig"; see "Sehr hoch angespannt"; shot 9-schrift-ergebnis
+adb shell settings put system font_scale 1.0

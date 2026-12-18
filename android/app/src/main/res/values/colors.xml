@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ground">#1C2B34</color>
+    <!-- Hell, im Nachtmodus aus values-night dunkel (Issue #94). -->
+    <color name="ground">#F7F3EA</color>
 </resources>

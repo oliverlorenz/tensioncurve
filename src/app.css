@@ -8,6 +8,19 @@
   color-scheme: dark;
   font-family: 'Atkinson Hyperlegible', Verdana, sans-serif;
 }
+/* Hell, wenn das Gerät hell eingestellt ist, etwa draußen besser lesbar (Issue #94).
+   Jeder Kontrast ist mindestens so hoch wie im dunklen Satz. Text auf --accent ist --ground. */
+@media (prefers-color-scheme: light) {
+  :root {
+    --ground: #f7f3ea;
+    --card: #e8e0cf;
+    --line: #7a8a93;
+    --ink: #1c2b34;
+    --muted: #46586a;
+    --accent: #7a4a0e;
+    color-scheme: light;
+  }
+}
 * {
   box-sizing: border-box;
 }

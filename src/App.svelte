@@ -1,14 +1,13 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { answer, answerComparison, start, swap, type Selection, type Step } from './lib/flow';
-  import { around, isVeryHigh, label, LEVELS, middle, word } from './lib/level';
+  import { answer, answerComparison, type Selection, type Step } from './lib/flow';
+  import { isVeryHigh, label, LEVELS, word } from './lib/level';
   import { loadMoments, MAX_LENGTH, MOMENTS, saveMoments } from './lib/moments';
   import {
     basicIds,
     byGroup,
     countUse,
     isSetUp,
-    LEARN_STEP,
     learn,
     listed,
     loadMine,
@@ -31,10 +30,7 @@
     answerReview,
     cancelReminder,
     candidate,
-    correct,
-    forget,
     loadAssessments,
-    record,
     reviewAvailable,
     reviewEnabled,
     setReview,
@@ -42,6 +38,15 @@
     type Assessment,
     type Fit,
   } from './lib/review';
+  import {
+    back as backStep,
+    begin,
+    go as goStep,
+    refine as refineStep,
+    setLevel as setLevelStep,
+    type Change,
+    type Session,
+  } from './lib/session';
   import { handle } from './lib/signals';
   import { onUpdate } from './lib/update';
 
@@ -57,13 +62,10 @@
   /** Welche Seite der Auswahl offen ist: eine pro Gruppe. */
   let pickPage = $state(0);
   let calm = $state(false);
-  let step = $state.raw<Step>(start());
-  let history = $state.raw<Step[]>([]);
+  let session = $state.raw<Session>(begin());
+  const step = $derived(session.step);
+  const history = $derived(session.history);
   let view = $state<'flow' | 'menu' | 'setup' | 'signs' | 'data' | 'review'>('flow');
-  /** Kennung der gemerkten Einschätzung, solange ihr Ergebnis zu sehen ist. */
-  let recorded: number | null = null;
-  /** Stand vor der Korrektur unter dem Ergebnis und die ursprüngliche Mitte. */
-  let fix: { before: Mine; mid: number } | null = null;
   let wantsReview = $state(reviewEnabled());
   let review = $state.raw<{ of: Assessment; part: 'passt' | 'verraten' | 'danke'; direction: -1 | 0 | 1; signs: Listed[] } | null>(null);
 
@@ -72,6 +74,12 @@
   const LAST_PAGE = GROUPS.length + 2;
   let draft = $state<Draft>({ known: [], own: [], timing: {}, learned: {}, used: {} });
   let page = $state(0);
+  /**
+   * Eine unterbrochene Einrichtung geht beim nächsten Öffnen dort weiter, wo sie aufgehört hat (Issue #95).
+   * Nur im Speicher: Beendet Android die App, beginnt sie von vorn.
+   */
+  let paused: { choices: Pick<Draft, 'known' | 'own' | 'timing'>; page: number } | null = null;
+  let untouched = '';
   let ownText = $state('');
   let ownGroup = $state<GroupId>('koerper');
   let ownTiming = $state<Timing>('viel');
@@ -93,75 +101,36 @@
       window.scrollTo(0, 0);
     });
   }
+  function apply(change: Change) {
+    session = change.session;
+    mine = change.mine;
+  }
   function go(next: Step) {
-    history = [...history, step];
-    step = next;
-    fix = null;
-    if (next.kind === 'result')
-      recorded = record(
-        next.range,
-        next.signs.map((s) => s.id),
-      );
+    session = goStep(session, next);
     focusHeading();
   }
   function back() {
-    const previous = history.at(-1);
-    if (!previous) return;
-    if (recorded !== null) forget(recorded);
-    recorded = null;
-    if (fix) {
-      mine = fix.before;
-      saveMine(mine);
-      fix = null;
-    }
-    history = history.slice(0, -1);
-    step = previous;
+    const change = backStep(session, mine);
+    if (!change) return;
+    apply(change);
     focusHeading();
   }
   function restart() {
-    recorded = null;
-    fix = null;
+    session = begin();
     review = null;
-    history = [];
-    step = start();
     selected = [];
     calm = false;
     pickPage = 0;
     view = 'flow';
     focusHeading();
   }
-  /** „Statt Schwitzen eher Kalter Schweiß“: tauscht das stärkste Zeichen und rechnet neu. Eine Korrektur über die Level-Liste entfällt. */
   function refine(to: Listed) {
-    if (step.kind !== 'result' || !step.signs[0]) return;
-    if (fix) {
-      mine = fix.before;
-      saveMine(mine);
-      fix = null;
-    }
-    if (recorded !== null) forget(recorded);
-    const next = swap(step, step.signs[0].id, to.id, [...listed(mine), to]);
-    step = next;
-    recorded =
-      next.kind === 'result'
-        ? record(
-            next.range,
-            next.signs.map((s) => s.id),
-          )
-        : null;
+    apply(refineStep(session, mine, to));
     focusHeading();
   }
   function setLevel(level: number) {
-    if (step.kind !== 'result') return;
-    fix ??= { before: mine, mid: middle(step.range) };
-    const diff = level - fix.mid;
-    const ids = step.signs.slice(0, 3).map((s) => s.id);
-    const strength = Math.min(1.2, Math.max(LEARN_STEP, Math.abs(diff) * LEARN_STEP));
-    mine = Math.abs(diff) < 0.5 ? fix.before : learn(fix.before, ids, diff > 0 ? 1 : -1, strength);
-    saveMine(mine);
-    const range = around(level);
-    step = { ...step, range };
-    if (recorded !== null) correct(recorded, range);
-    if (isVeryHigh(range)) focusHeading();
+    apply(setLevelStep(session, mine, level));
+    if (step.kind === 'result' && isVeryHigh(step.range)) focusHeading();
   }
   function openMenu() {
     view = 'menu';
@@ -268,7 +237,10 @@
   function openSigns() {
     const m = loadMine();
     draft = { known: m.known ?? basicIds(), own: m.own, timing: m.timing, learned: m.learned, used: m.used };
-    page = 0;
+    untouched = JSON.stringify(draft);
+    // Gelerntes und Genutztes immer frisch, sie können sich seit der Unterbrechung geändert haben.
+    if (paused) draft = { ...draft, ...paused.choices };
+    page = paused?.page ?? 0;
     ownText = '';
     problem = '';
     view = 'signs';
@@ -316,12 +288,22 @@
       return;
     }
     if (await confirmed(() => saveMine({ ...draft }))) {
+      paused = null;
       mine = loadMine();
       restart();
     } else
       problem = `Speichern hat nicht geklappt. ${inApp ? 'Starte die App neu und versuch es noch einmal.' : 'Vielleicht sperrt der Browser den Speicher.'}`;
   }
   const nextPage = () => (page < LAST_PAGE ? goPage(page + 1) : saveSigns());
+  function leaveSigns() {
+    const { known, own, timing } = $state.snapshot(draft);
+    paused = page > 0 || JSON.stringify(draft) !== untouched ? { choices: { known, own, timing }, page } : null;
+    openMenu();
+  }
+  function discardSigns() {
+    paused = null;
+    openMenu();
+  }
   async function save() {
     if (personProblem(person)) {
       problem = 'Diese Telefonnummer lässt sich nicht wählen. Bitte prüf sie noch einmal.';
@@ -348,6 +330,7 @@
   }
   async function confirmDelete() {
     if (await confirmed(deleteAll)) {
+      paused = null;
       void cancelReminder();
       reload();
       deleting = 'fertig';
@@ -367,7 +350,7 @@
       else if (view === 'menu') restart();
       else if (view === 'signs') {
         if (page > 0) goPage(page - 1);
-        else openMenu();
+        else leaveSigns();
       } else if (view === 'review') restart();
       else if (history.length) back();
       else return false;
@@ -476,7 +459,7 @@
       <div class="space"></div>
       <div class="bar">
         <button class="primary" onclick={() => goPage(1)}>Los geht’s</button>
-        <button class="quiet" onclick={openMenu}>Später</button>
+        <button class="quiet" onclick={leaveSigns}>Später</button>
       </div>
     {:else if page <= GROUPS.length}
       {@const group = GROUPS[page - 1]!}
@@ -567,7 +550,10 @@
           <button class="primary" onclick={nextPage}>{page === LAST_PAGE ? 'Fertig und speichern' : 'Weiter'}</button>
         </div>
       </div>
-      <button class="link" onclick={openMenu}>Abbrechen</button>
+      <div class="row">
+        <button class="link" onclick={leaveSigns}>Später weitermachen</button>
+        <button class="link" onclick={discardSigns}>Verwerfen</button>
+      </div>
     {/if}
   {:else if view === 'setup'}
     <h1 bind:this={heading} tabindex="-1">Denk an drei Momente</h1>

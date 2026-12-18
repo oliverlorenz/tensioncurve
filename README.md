@@ -16,6 +16,7 @@ Voraussetzung: Node 24 oder neuer. Gebaut und getestet wird mit der Version aus 
 npm install
 npm run dev      # lokal starten
 npm test         # Auswertung und Ablauf testen
+npm run e2e      # Hauptwege im Browser, vorher einmal: npx playwright install chromium
 npm run check    # Typen prüfen
 npm run build    # fertige App nach dist/
 npm run preview  # gebaute App ansehen, mit Offline-Speicher
@@ -32,6 +33,7 @@ npm run preview  # gebaute App ansehen, mit Offline-Speicher
 | `src/lib/storage.ts`, `stored.ts` | Speicher auf dem Gerät, Übersicht und „Alles löschen“ |
 | `src/lib/review.ts` | Rückblick am nächsten Tag, nur Android |
 | `src/lib/flow.ts` | Reihenfolge der Schritte: Zeichen wählen, Gegenprobe, Ergebnis |
+| `src/lib/session.ts` | Verlauf einer Einschätzung: Zurück, Austausch, Korrektur und Lernen |
 | `src/App.svelte` | Oberfläche |
 | `src/lib/native.ts`, `signals.ts` | Anbindung an die Android-App |
 | `src/sw.template.js` | Offline-Speicher |
