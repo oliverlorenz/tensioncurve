@@ -60,11 +60,16 @@ adb uninstall $PKG
 adb install -r /tmp/app.apk
 if adb shell dumpsys package $PKG | grep -q android.permission.INTERNET; then fail "Keine Berechtigung für das Internet"; fi
 echo "ok: keine Berechtigung für das Internet"
-# Version aus package.json, Code aus dem Lauf
+# Version aus package.json, der Code folgt aus ihr wie in android/app/build.gradle (Issue #78).
 adb shell dumpsys package $PKG > shots/paket.txt
-want="versionName=$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')"
-grep -q "$want" shots/paket.txt && grep -q "versionCode=$VERSION_CODE " shots/paket.txt || fail "$want, versionCode=$VERSION_CODE"
-echo "ok: $want, versionCode=$VERSION_CODE"
+read -r version code < <(python3 -c '
+import json,re
+v=json.load(open("package.json"))["version"]
+a,b,c=map(int,re.split(r"[.+-]",v)[:3])
+print(v,a*1000000+b*10000+c*100)')
+want="versionName=$version"
+grep -q "$want" shots/paket.txt && grep -q "versionCode=$code " shots/paket.txt || fail "$want, versionCode=$code"
+echo "ok: $want, versionCode=$code"
 adb shell am start -W -n $PKG/.MainActivity
 see "Was ist gerade da?"; shot 1-start
 tap "Ich spüre gerade nichts"; tap "Fertig"; see "Sehr hoch angespannt"

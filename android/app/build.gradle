@@ -7,9 +7,13 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
-// Die Versionsnummer steht nur in package.json. Der fortlaufende Code kommt aus dem GitHub-Lauf.
+// Die Versionsnummer steht nur in package.json, der Code folgt aus ihr (Issue #78).
+// Die Laufnummer hätte bei jedem PR-Lauf weitergezählt und bei einem neuen Workflow
+// von vorn begonnen. 0.1.0 ergibt 10000 und liegt damit über allen bisherigen Laufnummern,
+// so lassen sich ältere Testversionen weiter aktualisieren.
 def appVersion = new groovy.json.JsonSlurper().parse(rootProject.file('../package.json')).version
-def appVersionCode = (System.getenv('VERSION_CODE') ?: '1').toInteger()
+def (vMajor, vMinor, vPatch) = appVersion.tokenize('.-+')[0..2]*.toInteger()
+def appVersionCode = vMajor * 1000000 + vMinor * 10000 + vPatch * 100
 
 // Eigener Schlüssel aus GitHub-Secrets (Issue #28). Ohne ihn wird mit dem Testschlüssel signiert,
 // damit sich die Release-Variante trotzdem bauen und testen lässt.
