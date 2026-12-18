@@ -1,0 +1,148 @@
+/**
+ * Die eigene Liste: was der Nutzer kennt, eigene Zeichen, grobe Einordnung und was die App aus dem Rückblick gelernt hat (Issue #53).
+ * Alles bleibt auf dem Gerät.
+ */
+import { EXTREME, GROUPS, SIGNS, type GroupId, type Sign } from './signs';
+import { loadJson, removeEntry, saveJson } from './storage';
+
+export type Timing = 'frueh' | 'viel' | 'spaet';
+
+export const TIMINGS: readonly { id: Timing; label: string; weight: number }[] = [
+  { id: 'frueh', label: 'Früh', weight: 3.5 },
+  { id: 'viel', label: 'Wenn es viel ist', weight: 6.5 },
+  { id: 'spaet', label: 'Erst spät', weight: 8.5 },
+];
+
+export interface OwnSign {
+  id: string;
+  text: string;
+  group: GroupId;
+  timing: Timing;
+}
+
+export interface Mine {
+  /** Was der Nutzer kennt. `null`, solange nicht eingerichtet ist: Dann gilt die kurze Auswahl. */
+  known: string[] | null;
+  own: OwnSign[];
+  /** Eigene Einordnung der Standardzeichen. Fehlt ein Eintrag, gilt das Gewicht der App. */
+  timing: Record<string, Timing>;
+  /** Verschiebung aus dem Rückblick pro Zeichen. */
+  learned: Record<string, number>;
+}
+
+export const OWN_MAX_LENGTH = 40;
+export const OWN_MAX_COUNT = 30;
+/** So viele Zeichen braucht eine eingerichtete Liste mindestens. */
+export const MIN_SIGNS = 3;
+export const LEARN_STEP = 0.4;
+export const LEARN_LIMIT = 2;
+
+export const emptyMine = (): Mine => ({ known: null, own: [], timing: {}, learned: {} });
+export const isSetUp = (m: Mine): boolean => m.known !== null;
+export const basicIds = (): string[] => SIGNS.filter((s) => s.basic).map((s) => s.id);
+
+/** Ein Zeichen, wie der Nutzer es gerade sieht. */
+export interface Listed {
+  id: string;
+  text: string;
+  group: GroupId;
+  /** Das Gewicht, das die Einordnung benutzt: Einordnung des Nutzers oder der App, dazu Gelerntes. */
+  weight: number;
+  /** Ohne Gelerntes. Sehr starke Zeichen lernen nicht. */
+  base: number;
+  own: boolean;
+}
+
+const timingWeight = (t: Timing): number => TIMINGS.find((x) => x.id === t)!.weight;
+
+/** Gelerntes verschiebt, aber sehr starke Zeichen bleiben, und kein anderes erreicht je „sehr stark“. */
+const withLearned = (base: number, learned: number): number => (base >= EXTREME ? base : Math.min(9, Math.max(1, base + learned)));
+
+function listAll(m: Mine): Listed[] {
+  const make = (s: Sign, base: number): Listed => ({
+    id: s.id, text: s.text, group: s.group, base, weight: withLearned(base, m.learned[s.id] ?? 0), own: false,
+  });
+  const known = m.known === null ? null : new Set(m.known);
+  const standard = SIGNS.filter((s) => (known ? known.has(s.id) : s.basic)).map((s) => make(s, m.timing[s.id] ? timingWeight(m.timing[s.id]!) : s.weight));
+  const own = m.own.map((o): Listed => {
+    const base = timingWeight(o.timing);
+    return { id: o.id, text: o.text, group: o.group, base, weight: withLearned(base, m.learned[o.id] ?? 0), own: true };
+  });
+  return [...standard, ...own];
+}
+
+/** Die Liste für den Moment. Bleibt sie leer, gilt die kurze Auswahl, damit die App immer etwas zeigt. */
+export function listed(m: Mine): Listed[] {
+  const all = listAll(m);
+  return all.length ? all : listAll(emptyMine());
+}
+
+/** Nach Gruppen, in der Reihenfolge der Gruppen. Ohne leere Gruppen. */
+export const byGroup = (list: readonly Listed[]): { group: (typeof GROUPS)[number]; items: Listed[] }[] =>
+  GROUPS.map((group) => ({ group, items: list.filter((s) => s.group === group.id) })).filter((g) => g.items.length > 0);
+
+/**
+ * Verschiebt die Gewichte der genannten Zeichen: `+1` heißt „es war mehr“, `-1` „es war weniger“.
+ * Unbekannte und sehr starke Zeichen bleiben unverändert.
+ */
+export function learn(m: Mine, ids: readonly string[], direction: -1 | 1): Mine {
+  const byId = new Map(listAll(m).map((s) => [s.id, s]));
+  const learned = { ...m.learned };
+  for (const id of new Set(ids)) {
+    const s = byId.get(id);
+    if (!s || s.base >= EXTREME) continue;
+    const next = Math.round(((learned[id] ?? 0) + direction * LEARN_STEP) * 100) / 100;
+    learned[id] = Math.max(-LEARN_LIMIT, Math.min(LEARN_LIMIT, next));
+    if (learned[id] === 0) delete learned[id];
+  }
+  return { ...m, learned };
+}
+
+const isGroup = (x: unknown): x is GroupId => GROUPS.some((g) => g.id === x);
+const isTiming = (x: unknown): x is Timing => TIMINGS.some((t) => t.id === x);
+const isRecord = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+
+/** Liest die Liste. Fehlt etwas oder ist es beschädigt, gilt der Standard. */
+export function loadMine(): Mine {
+  const m = emptyMine();
+  const raw = loadJson('signs');
+  if (!isRecord(raw)) return m;
+  const ids = new Set(SIGNS.map((s) => s.id));
+  if (Array.isArray(raw.known)) m.known = raw.known.filter((id): id is string => typeof id === 'string' && ids.has(id));
+  if (Array.isArray(raw.own) && m.known !== null) {
+    const seen = new Set<string>();
+    for (const o of raw.own.slice(0, OWN_MAX_COUNT)) {
+      if (!isRecord(o) || typeof o.id !== 'string' || typeof o.text !== 'string' || !isGroup(o.group) || !isTiming(o.timing)) continue;
+      const text = o.text.trim().slice(0, OWN_MAX_LENGTH);
+      if (!text || seen.has(o.id) || ids.has(o.id)) continue;
+      seen.add(o.id);
+      m.own.push({ id: o.id, text, group: o.group, timing: o.timing });
+    }
+  }
+  if (isRecord(raw.timing)) for (const [id, t] of Object.entries(raw.timing)) if (ids.has(id) && isTiming(t)) m.timing[id] = t;
+  if (isRecord(raw.learned)) {
+    const valid = new Set([...ids, ...m.own.map((o) => o.id)]);
+    for (const [id, v] of Object.entries(raw.learned)) {
+      if (valid.has(id) && typeof v === 'number' && Number.isFinite(v) && v !== 0) m.learned[id] = Math.max(-LEARN_LIMIT, Math.min(LEARN_LIMIT, v));
+    }
+  }
+  return m;
+}
+
+/** Nur Zeichen, die es gibt, werden gespeichert. Ohne Einrichtung und ohne Gelerntes bleibt nichts übrig. */
+export function saveMine(m: Mine): boolean {
+  const ids = new Set(SIGNS.map((s) => s.id));
+  const own = m.known === null ? [] : m.own;
+  const valid = new Set([...ids, ...own.map((o) => o.id)]);
+  const clean: Mine = {
+    known: m.known === null ? null : m.known.filter((id) => ids.has(id)),
+    own,
+    timing: Object.fromEntries(Object.entries(m.timing).filter(([id]) => ids.has(id))),
+    learned: Object.fromEntries(Object.entries(m.learned).filter(([id]) => valid.has(id))),
+  };
+  const empty = clean.known === null && Object.keys(clean.learned).length === 0 && Object.keys(clean.timing).length === 0;
+  return empty ? removeEntry('signs') : saveJson('signs', clean);
+}
+
+/** Wie viele Zeichen der Nutzer ausgewählt hat, wie viele davon eigene sind. */
+export const counts = (m: Mine): { known: number; own: number } => ({ known: (m.known ?? []).length + m.own.length, own: m.own.length });

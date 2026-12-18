@@ -1,5 +1,5 @@
 /** Rückblick am nächsten Tag (Issue #14). Nur in der Android-App, weil Mitteilungen sonst einen Server bräuchten. */
-import { isVeryHigh, type Answer, type LensId, type Range } from './level';
+import { isVeryHigh, type Range } from './level';
 import { confirmed, loadJson, removeEntry, saveJson } from './storage';
 
 export type Fit = 'mehr' | 'passt' | 'weniger' | 'unklar';
@@ -9,10 +9,11 @@ export interface Assessment {
   at: number;
   low: number;
   high: number;
-  answers: Answer[];
+  /** Kennungen der angetippten Zeichen, das stärkste zuerst. */
+  signs: string[];
   fit?: Fit;
   /** Was am ehesten verraten hat. */
-  lens?: LensId | 'unklar';
+  sign?: string | 'unklar';
 }
 
 /** Mitteilungen des Geräts. Im Browser nicht gesetzt, dann gibt es keinen Rückblick. */
@@ -36,7 +37,7 @@ export const reviewEnabled = (): boolean => reviewAvailable() && loadJson(SWITCH
 function isAssessment(x: unknown): x is Assessment {
   if (!x || typeof x !== 'object') return false;
   const a = x as Record<string, unknown>;
-  return typeof a.at === 'number' && typeof a.low === 'number' && typeof a.high === 'number' && Array.isArray(a.answers);
+  return typeof a.at === 'number' && typeof a.low === 'number' && typeof a.high === 'number' && Array.isArray(a.signs);
 }
 
 export function loadAssessments(): Assessment[] {
@@ -71,9 +72,9 @@ function plan(list: readonly Assessment[]): void {
 }
 
 /** Merkt sich ein Ergebnis. Gibt die Kennung zurück, oder `null`, wenn der Rückblick aus ist. */
-export function record(range: Range, answers: Answer[], now = Date.now()): number | null {
+export function record(range: Range, signs: string[], now = Date.now()): number | null {
   if (!reviewEnabled()) return null;
-  const list = [...loadAssessments(), { at: now, low: range.low, high: range.high, answers }];
+  const list = [...loadAssessments(), { at: now, low: range.low, high: range.high, signs }];
   store(list);
   plan(list);
   return now;
@@ -93,7 +94,7 @@ export function forget(at: number): void {
   plan(list);
 }
 
-export function answerReview(at: number, change: Pick<Assessment, 'fit' | 'lens'>): void {
+export function answerReview(at: number, change: Pick<Assessment, 'fit' | 'sign'>): void {
   store(loadAssessments().map((a) => (a.at === at ? { ...a, ...change } : a)));
   void reminder?.cancel().catch(() => {});
 }
