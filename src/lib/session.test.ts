@@ -43,7 +43,7 @@ describe('go und back', () => {
   });
 
   it('merkt sich nur Ergebnisse', () => {
-    expect(go(begin(), { kind: 'unknown' }).recorded).toBeNull();
+    expect(go(begin(), { kind: 'open' }).recorded).toBeNull();
   });
 });
 
