@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
@@ -47,4 +48,16 @@ export default defineConfig({
   base: './',
   build: { target: [`chrome${capacitor.android?.minWebViewVersion}`, 'firefox114', 'safari16.4'] },
   plugins: [svelte(), contentSecurityPolicy(), offline()],
+  test: {
+    coverage: {
+      // Gemessen wird nur src/lib. App.svelte kommt dazu, wenn seine Logik dorthin umgezogen ist (Issue #67, #82).
+      enabled: true,
+      provider: 'v8',
+      include: ['src/lib/**/*.ts'],
+      exclude: ['src/lib/**/*.test.ts'],
+      // coverage/coverage.txt landet in CI in der Zusammenfassung des Laufs.
+      reporter: ['text-summary', 'text', ['text', { file: 'coverage.txt' }]],
+      thresholds: { lines: 90, statements: 90, branches: 80 },
+    },
+  },
 });

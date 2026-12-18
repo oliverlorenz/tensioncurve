@@ -26,6 +26,11 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
+      - name: Testabdeckung in der Zusammenfassung
+        if: always()
+        run: |
+          [ -f coverage/coverage.txt ] || exit 0
+          { echo '### Testabdeckung src/lib'; echo '```'; cat coverage/coverage.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - run: npm run build
       - run: npm run audit
       - name: Content-Security-Policy ist in der Seite
