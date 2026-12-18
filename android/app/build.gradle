@@ -11,6 +11,10 @@ def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 def appVersion = new groovy.json.JsonSlurper().parse(rootProject.file('../package.json')).version
 def appVersionCode = (System.getenv('VERSION_CODE') ?: '1').toInteger()
 
+// Eigener Schlüssel aus GitHub-Secrets (Issue #28). Ohne ihn wird mit dem Testschlüssel signiert,
+// damit sich die Release-Variante trotzdem bauen und testen lässt.
+def keystore = System.getenv('ANDROID_KEYSTORE_FILE')
+
 android {
     namespace = "com.oliverlorenz.tensioncurve"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -26,8 +30,19 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (keystore) {
+            release {
+                storeFile file(keystore)
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS') ?: 'tensioncurve'
+                keyPassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+            }
+        }
+    }
     buildTypes {
         release {
+            signingConfig keystore ? signingConfigs.release : signingConfigs.debug
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
