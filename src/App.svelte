@@ -21,6 +21,8 @@
   let moments = $state(loadMoments());
   let person = $state(loadPerson());
   let mine = $state(loadMine());
+  /** Nur für „Deine Daten“. Wird beim Öffnen gelesen, nicht bei jedem Zeichnen (Issue #89). */
+  let assessments = $state.raw<Assessment[]>([]);
   /** Die Zeichen des Nutzers, oder die kurze Auswahl vor der Einrichtung. */
   const list = $derived(listed(mine));
   const groups = $derived(byGroup(list));
@@ -92,10 +94,6 @@
     view = 'flow';
     focusHeading();
   }
-  /**
-   * Der Nutzer wählt unter dem Ergebnis das Level, das es trifft. Die stärksten Zeichen lernen in diese Richtung,
-   * je weiter daneben, desto stärker. Jedes Antippen rechnet vom Stand vor der Korrektur aus, mehrfaches Tippen summiert sich also nicht.
-   */
   /** „Statt Schwitzen eher Kalter Schweiß“: tauscht das stärkste Zeichen und rechnet neu. Eine Korrektur über die Level-Liste entfällt. */
   function refine(to: Listed) {
     if (step.kind !== 'result' || !step.signs[0]) return;
@@ -150,6 +148,7 @@
     mine = loadMine();
     moments = loadMoments();
     person = loadPerson();
+    assessments = loadAssessments();
     wantsReview = reviewEnabled();
   }
   function cancelSetup() {
@@ -302,6 +301,8 @@
       deleting = 'fertig';
       focusHeading();
     } else {
+      // Ein Teil kann schon gelöscht sein.
+      reload();
       deleting = 'nein';
       problem = `Löschen hat nicht geklappt. ${inApp ? 'Du kannst die Daten dieser App auch in den Android-Einstellungen löschen.' : 'Du kannst die Daten dieser Seite auch im Browser löschen.'}`;
     }
@@ -334,7 +335,7 @@
       <div class="space"></div>
       <button class="primary" onclick={closeData}>Weiter</button>
     {:else}
-      {@const items = storedItems(moments, person, loadAssessments(), mine)}
+      {@const items = storedItems(moments, person, assessments, mine)}
       <h1 bind:this={heading} tabindex="-1">Deine Daten</h1>
       {#if !storageReadable()}
         <p class="muted lead">Der Speicher lässt sich gerade nicht lesen. Starte die App neu. Hilft das nicht, kannst du die Daten dieser App in den Android-Einstellungen löschen.</p>
