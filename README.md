@@ -69,6 +69,8 @@ Die App hat keine Berechtigung für das Internet und kann deshalb nichts senden.
 
 ## Ausliefern
 
+`main` ist durch ein Ruleset geschützt: nur über PRs und nur, wenn der Check „CI result“ grün ist. Angelegt wird es einmalig mit `scripts/setup-ruleset.sh`.
+
 Jede Änderung auf `main` baut das Image `ghcr.io/oliverlorenz/tensioncurve:latest` für amd64 und arm64.
 
 Auf dem Server:
