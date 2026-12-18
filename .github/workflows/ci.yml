@@ -67,7 +67,8 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk /tmp/app.apk
           signer=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
           certs=$("$signer" verify --print-certs /tmp/app.apk)
-          echo "$certs" | grep -E 'Signer #1 certificate (DN|SHA-256)' | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "$certs" | grep -E 'certificate (DN|SHA-256 digest)' | head -2 | tee -a "$GITHUB_STEP_SUMMARY"
+          [ -n "$ANDROID_KEYSTORE_FILE" ] && echo "Eigener Schlüssel" || echo "Testschlüssel, Secrets fehlen" | tee -a "$GITHUB_STEP_SUMMARY"
           if [ -n "$ANDROID_KEYSTORE_FILE" ] && echo "$certs" | grep -q 'CN=Android Debug'; then
             echo "::error::Trotz Schlüssel mit dem Testschlüssel signiert"; exit 1
           fi
