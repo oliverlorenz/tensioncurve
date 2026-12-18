@@ -3,14 +3,16 @@
  * Alles bleibt auf dem Gerät.
  */
 import { EXTREME, GROUPS, SIGNS, type GroupId, type Sign } from './signs';
+import { neighbors } from './relations';
 import { loadJson, removeEntry, saveJson } from './storage';
 
-export type Timing = 'frueh' | 'viel' | 'spaet';
+export type Timing = 'frueh' | 'viel' | 'spaet' | 'limit';
 
 export const TIMINGS: readonly { id: Timing; label: string; weight: number }[] = [
   { id: 'frueh', label: 'Früh', weight: 3.5 },
   { id: 'viel', label: 'Wenn es viel ist', weight: 6.5 },
   { id: 'spaet', label: 'Erst spät', weight: 8.5 },
+  { id: 'limit', label: 'Am Limit', weight: EXTREME },
 ];
 
 export interface OwnSign {
@@ -53,17 +55,20 @@ export interface Listed {
   own: boolean;
 }
 
+/** Standardzeichen, wie die Einrichtung sie sieht. */
+const makeStandard = (m: Mine, s: Sign): Listed => {
+  const base = m.timing[s.id] ? timingWeight(m.timing[s.id]!) : s.weight;
+  return { id: s.id, text: s.text, group: s.group, base, weight: withLearned(base, m.learned[s.id] ?? 0), own: false };
+};
+
 const timingWeight = (t: Timing): number => TIMINGS.find((x) => x.id === t)!.weight;
 
 /** Gelerntes verschiebt, aber sehr starke Zeichen bleiben, und kein anderes erreicht je „sehr stark“. */
 const withLearned = (base: number, learned: number): number => (base >= EXTREME ? base : Math.min(9, Math.max(1, base + learned)));
 
 function listAll(m: Mine): Listed[] {
-  const make = (s: Sign, base: number): Listed => ({
-    id: s.id, text: s.text, group: s.group, base, weight: withLearned(base, m.learned[s.id] ?? 0), own: false,
-  });
   const known = m.known === null ? null : new Set(m.known);
-  const standard = SIGNS.filter((s) => (known ? known.has(s.id) : s.basic)).map((s) => make(s, m.timing[s.id] ? timingWeight(m.timing[s.id]!) : s.weight));
+  const standard = SIGNS.filter((s) => (known ? known.has(s.id) : s.basic)).map((s) => makeStandard(m, s));
   const own = m.own.map((o): Listed => {
     const base = timingWeight(o.timing);
     return { id: o.id, text: o.text, group: o.group, base, weight: withLearned(base, m.learned[o.id] ?? 0), own: true };
@@ -146,3 +151,28 @@ export function saveMine(m: Mine): boolean {
 
 /** Wie viele Zeichen der Nutzer ausgewählt hat, wie viele davon eigene sind. */
 export const counts = (m: Mine): { known: number; own: number } => ({ known: (m.known ?? []).length + m.own.length, own: m.own.length });
+
+/** Ein Zeichen der Standardliste oder ein eigenes, auch wenn es nicht in der Liste des Nutzers steht. */
+export function lookup(m: Mine, id: string): Listed | undefined {
+  const own = m.own.find((o) => o.id === id);
+  if (own) return listAll(m).find((l) => l.id === id);
+  const s = SIGNS.find((x) => x.id === id);
+  return s ? makeStandard(m, s) : undefined;
+}
+
+/**
+ * Verwandte Zeichen zum stärksten der angetippten, die engsten zuerst und ohne schon gewählte.
+ * Auch Zeichen, die der Nutzer nicht in seiner Liste hat: Das Nachfragen soll auch vor der Einrichtung etwas zeigen.
+ */
+export function similar(m: Mine, picked: readonly string[], max = 4): Listed[] {
+  const top = picked[0];
+  if (top === undefined) return [];
+  const chosen = new Set(picked);
+  return neighbors(top)
+    .filter((n) => !chosen.has(n.id))
+    .flatMap((n) => {
+      const l = lookup(m, n.id);
+      return l ? [l] : [];
+    })
+    .slice(0, max);
+}

@@ -61,3 +61,14 @@ export function answerComparison(step: Step, c: Comparison | null): Step {
   if (c !== 'gleich') return result(step.signs, range);
   return { kind: 'result', signs: step.signs, range, note: `Ähnlich wie: ${step.anchor.text}` };
 }
+
+/**
+ * Tauscht ein angetipptes Zeichen gegen ein verwandtes, das es genauer trifft („Statt Schwitzen: Kalter Schweiß“).
+ * Gibt das neue Ergebnis zurück. Bleibt es unverändert, wenn es das Zeichen nicht gibt.
+ */
+export function swap(step: Step, from: string, to: string, list: readonly Listed[]): Step {
+  if (step.kind !== 'result' || !step.signs.some((s) => s.id === from)) return step;
+  const signs = pickedFrom(list, step.signs.map((s) => (s.id === from ? to : s.id)));
+  const range = score(signs);
+  return range ? result(signs, range) : step;
+}
