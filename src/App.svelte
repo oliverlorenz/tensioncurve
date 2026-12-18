@@ -72,6 +72,12 @@
   const LAST_PAGE = GROUPS.length + 2;
   let draft = $state<Draft>({ known: [], own: [], timing: {}, learned: {}, used: {} });
   let page = $state(0);
+  /**
+   * Eine unterbrochene Einrichtung geht beim nächsten Öffnen dort weiter, wo sie aufgehört hat (Issue #95).
+   * Nur im Speicher: Beendet Android die App, beginnt sie von vorn.
+   */
+  let paused: { choices: Pick<Draft, 'known' | 'own' | 'timing'>; page: number } | null = null;
+  let untouched = '';
   let ownText = $state('');
   let ownGroup = $state<GroupId>('koerper');
   let ownTiming = $state<Timing>('viel');
@@ -268,7 +274,10 @@
   function openSigns() {
     const m = loadMine();
     draft = { known: m.known ?? basicIds(), own: m.own, timing: m.timing, learned: m.learned, used: m.used };
-    page = 0;
+    untouched = JSON.stringify(draft);
+    // Gelerntes und Genutztes immer frisch, sie können sich seit der Unterbrechung geändert haben.
+    if (paused) draft = { ...draft, ...paused.choices };
+    page = paused?.page ?? 0;
     ownText = '';
     problem = '';
     view = 'signs';
@@ -316,12 +325,22 @@
       return;
     }
     if (await confirmed(() => saveMine({ ...draft }))) {
+      paused = null;
       mine = loadMine();
       restart();
     } else
       problem = `Speichern hat nicht geklappt. ${inApp ? 'Starte die App neu und versuch es noch einmal.' : 'Vielleicht sperrt der Browser den Speicher.'}`;
   }
   const nextPage = () => (page < LAST_PAGE ? goPage(page + 1) : saveSigns());
+  function leaveSigns() {
+    const { known, own, timing } = $state.snapshot(draft);
+    paused = page > 0 || JSON.stringify(draft) !== untouched ? { choices: { known, own, timing }, page } : null;
+    openMenu();
+  }
+  function discardSigns() {
+    paused = null;
+    openMenu();
+  }
   async function save() {
     if (personProblem(person)) {
       problem = 'Diese Telefonnummer lässt sich nicht wählen. Bitte prüf sie noch einmal.';
@@ -348,6 +367,7 @@
   }
   async function confirmDelete() {
     if (await confirmed(deleteAll)) {
+      paused = null;
       void cancelReminder();
       reload();
       deleting = 'fertig';
@@ -367,7 +387,7 @@
       else if (view === 'menu') restart();
       else if (view === 'signs') {
         if (page > 0) goPage(page - 1);
-        else openMenu();
+        else leaveSigns();
       } else if (view === 'review') restart();
       else if (history.length) back();
       else return false;
@@ -476,7 +496,7 @@
       <div class="space"></div>
       <div class="bar">
         <button class="primary" onclick={() => goPage(1)}>Los geht’s</button>
-        <button class="quiet" onclick={openMenu}>Später</button>
+        <button class="quiet" onclick={leaveSigns}>Später</button>
       </div>
     {:else if page <= GROUPS.length}
       {@const group = GROUPS[page - 1]!}
@@ -567,7 +587,10 @@
           <button class="primary" onclick={nextPage}>{page === LAST_PAGE ? 'Fertig und speichern' : 'Weiter'}</button>
         </div>
       </div>
-      <button class="link" onclick={openMenu}>Abbrechen</button>
+      <div class="row">
+        <button class="link" onclick={leaveSigns}>Später weitermachen</button>
+        <button class="link" onclick={discardSigns}>Verwerfen</button>
+      </div>
     {/if}
   {:else if view === 'setup'}
     <h1 bind:this={heading} tabindex="-1">Denk an drei Momente</h1>
