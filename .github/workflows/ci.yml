@@ -45,6 +45,7 @@ jobs:
         run: grep -qx "ARG NODE_VERSION=$(tr -d '[:space:]' < .nvmrc)" Dockerfile
       - run: npm ci
       - run: npm run check
+      - run: npm run lint
       - run: npm test
       - name: Testabdeckung in der Zusammenfassung
         if: always()

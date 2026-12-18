@@ -56,10 +56,12 @@
   let heading = $state<HTMLElement>();
 
   // Screenreader lesen nach jedem Wechsel die neue Überschrift.
-  async function focusHeading() {
-    await tick();
-    heading?.focus({ preventScroll: true });
-    window.scrollTo(0, 0);
+  /** Nach dem Zeichnen, damit die neue Überschrift schon da ist. */
+  function focusHeading() {
+    void tick().then(() => {
+      heading?.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    });
   }
   function go(next: Step) {
     history = [...history, step];
@@ -313,7 +315,10 @@
       if (view === 'data') closeData();
       else if (view === 'setup') cancelSetup();
       else if (view === 'menu') restart();
-      else if (view === 'signs') (page > 0 ? goPage(page - 1) : openMenu());
+      else if (view === 'signs') {
+        if (page > 0) goPage(page - 1);
+        else openMenu();
+      }
       else if (view === 'review') restart();
       else if (history.length) back();
       else return false;
