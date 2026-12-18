@@ -1,12 +1,16 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { answer, answerComparison, start, type Step } from './lib/flow';
-  import { adjust, isVeryHigh, label, LENSES, word, type Answer } from './lib/level';
+  import { adjust, isVeryHigh, label, LENSES, word, type Answer, type Lens } from './lib/level';
   import { loadMoments, MAX_LENGTH, MOMENTS, saveMoments } from './lib/moments';
   import { callFor, loadPerson, PERSON_MAX_LENGTH, personProblem, savePerson } from './lib/person';
   import { inApp } from './lib/platform';
   import { confirmed, deleteAll, storageReadable } from './lib/storage';
   import { storedItems } from './lib/stored';
+  import {
+    canSwitchOff, defaultText, duplicateIn, effectiveText, emptyWording, hasWording, isOff, LENS_HELP, LEVEL_HELP, lensesFor,
+    loadWording, NUMB_HELP, saveWording, SUGGESTIONS, toggleOff, WORDING_MAX_LENGTH,
+  } from './lib/wording';
   import {
     answerReview, cancelReminder, candidate, correct, forget, loadAssessments, record, reviewAvailable, reviewEnabled, setReview, when,
     type Assessment, type Fit,
@@ -16,9 +20,16 @@
 
   let moments = $state(loadMoments());
   let person = $state(loadPerson());
-  let step = $state.raw<Step>(start());
+  const saved = loadWording();
+  let wording = $state(saved);
+  /** Die Fragen mit den eingerichteten Texten. */
+  const lenses = $derived(lensesFor(wording));
+  /** Bearbeitungsstand der Einrichtung und aktuelle Seite: 0 ist die Erklärung, danach ein Blickwinkel pro Seite. */
+  let draft = $state(emptyWording());
+  let wStep = $state(0);
+  let step = $state.raw<Step>(start(saved.off));
   let history = $state.raw<Step[]>([]);
-  let view = $state<'flow' | 'setup' | 'data' | 'review'>('flow');
+  let view = $state<'flow' | 'setup' | 'wording' | 'data' | 'review'>('flow');
   /** Kennung der gemerkten Einschätzung, solange ihr Ergebnis zu sehen ist. */
   let recorded: number | null = null;
   let wantsReview = $state(reviewEnabled());
@@ -54,7 +65,7 @@
     recorded = null;
     review = null;
     history = [];
-    step = start();
+    step = start(wording.off);
     view = 'flow';
     focusHeading();
   }
@@ -67,6 +78,43 @@
     view = 'setup';
     problem = '';
     focusHeading();
+  }
+  function openWording() {
+    draft = loadWording();
+    wStep = 0;
+    view = 'wording';
+    problem = '';
+    focusHeading();
+  }
+  function goWording(page: number) {
+    wStep = page;
+    problem = '';
+    focusHeading();
+  }
+  function nextWording() {
+    // Zwei gleiche Texte in einem Blickwinkel ließen sich nicht mehr unterscheiden.
+    const dup = duplicateIn(draft);
+    if (dup) {
+      wStep = LENSES.indexOf(dup) + 1;
+      problem = `Zwei Stufen bei „${dup.name}“ haben denselben Text. Bitte unterscheide sie.`;
+      focusHeading();
+    } else if (wStep < LENSES.length) goWording(wStep + 1);
+    else if (saveWording(draft)) {
+      wording = loadWording();
+      restart();
+    } else problem = 'Speichern hat nicht geklappt. Vielleicht sperrt der Browser den Speicher.';
+  }
+  function resetWording() {
+    if (!saveWording(emptyWording())) {
+      problem = 'Zurücksetzen hat nicht geklappt. Vielleicht sperrt der Browser den Speicher.';
+      return;
+    }
+    wording = loadWording();
+    restart();
+  }
+  function suggest(lens: Lens, level: number, text: string) {
+    // Der Standardtext wird als leer gespeichert, damit er sich später mit der App mitändern kann.
+    draft.texts[lens.id][level] = text === defaultText(lens, level) ? '' : text;
   }
   function showData() {
     reload();
@@ -82,6 +130,7 @@
     focusHeading();
   }
   function reload() {
+    wording = loadWording();
     moments = loadMoments();
     person = loadPerson();
     wantsReview = reviewEnabled();
@@ -147,6 +196,7 @@
     back() {
       if (view === 'data') closeData();
       else if (view === 'setup') cancelSetup();
+      else if (view === 'wording') wStep > 0 ? goWording(wStep - 1) : cancelSetup();
       else if (view === 'review') restart();
       else if (history.length) back();
       else return false;
@@ -158,7 +208,7 @@
     },
     review: openReview,
   });
-  const pick = (value: Answer) => go(answer(step, value, moments));
+  const pick = (value: Answer) => go(answer(step, value, moments, wording.off));
 </script>
 
 <main>
@@ -169,7 +219,7 @@
       <div class="space"></div>
       <button class="primary" onclick={closeData}>Weiter</button>
     {:else}
-      {@const items = storedItems(moments, person, loadAssessments())}
+      {@const items = storedItems(moments, person, loadAssessments(), wording)}
       <h1 bind:this={heading} tabindex="-1">Deine Daten</h1>
       {#if !storageReadable()}
         <p class="muted lead">Der Speicher lässt sich gerade nicht lesen. Starte die App neu. Hilft das nicht, kannst du die Daten dieser App in den Android-Einstellungen löschen.</p>
@@ -207,12 +257,70 @@
     {:else if review.part === 'verraten'}
       <h1 bind:this={heading} tabindex="-1">Was hat dich am ehesten verraten?</h1>
       <div class="space"></div>
-      {#each LENSES as l (l.id)}<button class="choice" onclick={() => reveal(l.id)}>{l.name}</button>{/each}
+      {#each LENSES.filter((l) => !isOff(wording, l.id)) as l (l.id)}<button class="choice" onclick={() => reveal(l.id)}>{l.name}</button>{/each}
       <button class="quiet" onclick={() => reveal('unklar')}>Weiß nicht</button>
     {:else}
       <h1 bind:this={heading} tabindex="-1">Danke, das war alles.</h1>
       <div class="space"></div>
       <button class="quiet" onclick={restart}>Neu einschätzen</button>
+    {/if}
+  {:else if view === 'wording'}
+    {#if wStep === 0}
+      <h1 bind:this={heading} tabindex="-1">Deine Worte für die Stufen</h1>
+      <p class="muted">Die App stellt vier kurze Fragen. Zu jeder gibt es vier Antworten, von ruhig bis sehr hoch. Hier legst du fest, mit welchen Worten du sie siehst. So passen sie zu dir und nicht zu einem Fragebogen.</p>
+      <ul class="levels">
+        {#each LEVEL_HELP as h (h.title)}<li><strong>{h.title}</strong><span>{h.short}</span></li>{/each}
+      </ul>
+      <p class="muted">Du musst nichts ausfüllen. Was leer bleibt, zeigt die App mit ihren Standardworten. Am besten nimmst du dir dafür einen ruhigen Moment.</p>
+      <div class="space"></div>
+      {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+      <button class="primary" onclick={() => goWording(1)}>Los geht’s</button>
+      {#if hasWording(loadWording())}<button class="quiet" onclick={resetWording}>Standardworte wiederherstellen</button>{/if}
+      <button class="quiet" onclick={cancelSetup}>Später</button>
+    {:else}
+      {@const lens = LENSES[wStep - 1]!}
+      {@const help = LENS_HELP[lens.id]}
+      <div class="progress">
+        <span>{wStep} von {LENSES.length}</span>
+        <span class="bars" aria-hidden="true">{#each LENSES as l, i (l.id)}<i class:on={i < wStep}></i>{/each}</span>
+      </div>
+      <h1 bind:this={heading} tabindex="-1">{help.title}</h1>
+      <p class="muted">{help.purpose}</p>
+      {#each LEVEL_HELP as level, i (level.title)}
+        {@const current = effectiveText(draft, lens, i)}
+        <section class="level">
+          <h2>{level.title}</h2>
+          <p class="muted small">{level.hint}</p>
+          {#if lens.id === 'koerper' && i === 3}<p class="muted small">{NUMB_HELP}</p>{/if}
+          <div class="chips" role="group" aria-label={`Vorschläge für ${level.title}`}>
+            {#each SUGGESTIONS[lens.id][i]! as text (text)}
+              <button class="chip" aria-pressed={current === text} onclick={() => suggest(lens, i, text)}>{text}</button>
+            {/each}
+          </div>
+          <label>
+            Oder eigene Worte
+            <input
+              type="text" autocomplete="off" maxlength={WORDING_MAX_LENGTH}
+              placeholder={defaultText(lens, i)} bind:value={draft.texts[lens.id][i]}
+            />
+          </label>
+        </section>
+      {/each}
+      <label class="switch">
+        <input
+          type="checkbox" checked={isOff(draft, lens.id)} disabled={!canSwitchOff(draft, lens.id)}
+          onchange={() => (draft.off = toggleOff(draft, lens.id))}
+        />
+        Diesen Blickwinkel nicht verwenden
+      </label>
+      <p class="muted small">Mindestens zwei Blickwinkel bleiben an. Ein abgeschalteter zählt wie „Weiß nicht“.</p>
+      <div class="space"></div>
+      {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+      <button class="primary" onclick={nextWording}>{wStep === LENSES.length ? 'Fertig und speichern' : 'Weiter'}</button>
+      <div class="row">
+        <button class="quiet" onclick={() => goWording(wStep - 1)}>Zurück</button>
+        <button class="quiet" onclick={cancelSetup}>Abbrechen</button>
+      </div>
     {/if}
   {:else if view === 'setup'}
     <h1 bind:this={heading} tabindex="-1">Denk an drei Momente</h1>
@@ -255,15 +363,15 @@
 
   {:else if step.kind === 'question'}
     {@const index = step.answers.length}
-    {@const lens = LENSES[index]!}
+    {@const lens = lenses[index]!}
     <div class="progress">
       <span>{lens.name}</span>
-      <span class="bars" aria-hidden="true">{#each LENSES as l, i (l.id)}<i class:on={i <= index}></i>{/each}</span>
+      <span class="bars" aria-hidden="true">{#each lenses as l, i (l.id)}{#if !isOff(wording, l.id)}<i class:on={i <= index}></i>{/if}{/each}</span>
     </div>
     <h1 bind:this={heading} tabindex="-1">{lens.question}</h1>
     <div class="space"></div>
     <div class="options">
-      {#each lens.options as o (o.text)}
+      {#each lens.options as o (o.value)}
         <button class="option" onclick={() => pick(o.value)}>
           <Tension level={o.value} numb={o.numb} />
           <span>{o.text}</span>
@@ -298,9 +406,9 @@
       <ul>
         {#each step.answers as a, i (i)}
           {#if a !== null}
-            {@const o = LENSES[i]!.options.find((x) => x.value === a)}
+            {@const o = lenses[i]!.options.find((x) => x.value === a)}
             <li>
-              <span>{LENSES[i]!.name}<span class="hidden">: {o?.text}</span></span>
+              <span>{lenses[i]!.name}<span class="hidden">: {o?.text}</span></span>
               <Tension level={a} numb={o?.numb} />
             </li>
           {/if}
@@ -320,7 +428,10 @@
       <button class="quiet" onclick={restart}>Neu einschätzen</button>
     </div>
     {#if step.range.high <= 3}
-      <button class="quiet" onclick={edit}>Einrichten</button>
+      <div class="row">
+        <button class="quiet" onclick={edit}>Einrichten</button>
+        <button class="quiet" onclick={openWording}>Eigene Worte</button>
+      </div>
     {/if}
     <button class="link" onclick={showData}>Deine Daten</button>
   {:else}
@@ -393,5 +504,16 @@
     .option { min-height: 5rem; padding-block: 0.6rem; }
     .option :global(svg) { height: 26px; }
   }
+  .small { font-size: 1.1rem; }
+  .levels { gap: 0.5rem; }
+  .levels li { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 0; padding: 0.75rem 1rem; border-radius: 16px; background: var(--card); font-size: 1.15rem; line-height: 1.3; }
+  .levels strong { font-size: 1.25rem; }
+  .level { display: flex; flex-direction: column; gap: 0.75rem; padding: 1rem; border-radius: 20px; background: var(--card); }
+  .level h2 { margin: 0; font-size: 1.35rem; }
+  .level input { background: var(--ground); }
+  .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .chip { min-height: 3rem; padding: 0.4rem 0.9rem; border: 2px solid var(--line); border-radius: 16px; background: none; font-size: 1.1rem; line-height: 1.2; text-align: left; }
+  .chip[aria-pressed='true'] { border-color: var(--accent); background: var(--ground); font-weight: 700; }
+  .switch input:disabled { opacity: 0.5; }
   .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 </style>

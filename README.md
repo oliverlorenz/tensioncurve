@@ -25,6 +25,7 @@ npm run preview  # gebaute App ansehen, mit Offline-Speicher
 |---|---|
 | `src/lib/level.ts` | Fragen, Werte und Auswertung |
 | `src/lib/moments.ts` | eigene Erlebnisse und Gegenprobe |
+| `src/lib/wording.ts` | eigene Formulierungen für die Stufen, Vorschläge, abgeschaltete Blickwinkel |
 | `src/lib/person.ts` | Person zum Anrufen |
 | `src/lib/storage.ts`, `stored.ts` | Speicher auf dem Gerät, Übersicht und „Alles löschen“ |
 | `src/lib/review.ts` | Rückblick am nächsten Tag, nur Android |

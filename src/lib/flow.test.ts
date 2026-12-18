@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { answer, answerComparison, start, type Step } from './flow';
-import { label, type Answer } from './level';
+import { label, type Answer, type LensId } from './level';
 import { emptyMoments, type Moments } from './moments';
 
 const moments: Moments = { ruhig: 'Sonntag am See', angespannt: 'Im Stau', viel: 'Abend vor dem Umzug' };
-const run = (answers: Answer[], m = moments): Step => answers.reduce<Step>((s, a) => answer(s, a, m), start());
+const run = (answers: Answer[], m = moments, off: LensId[] = []): Step => answers.reduce<Step>((s, a) => answer(s, a, m, off), start(off));
 
 describe('Ablauf', () => {
   it('stoppt nach zwei hohen Antworten ohne Gegenprobe', () => {
@@ -34,5 +34,29 @@ describe('Ablauf', () => {
 
   it('bleibt offen, wenn nichts beantwortet wurde', () => {
     expect(run([null, null, null, null]).kind).toBe('open');
+  });
+
+  describe('mit abgeschalteten Blickwinkeln', () => {
+    it('überspringt sie und zählt sie wie „Weiß nicht“', () => {
+      const step = run([5, 5], emptyMoments(), ['gedanken', 'verhalten']);
+      expect(step).toMatchObject({ kind: 'result', answers: [5, 5, null, null] });
+    });
+    it('beginnt bei einem abgeschalteten ersten Blickwinkel mit dem nächsten', () => {
+      expect(start(['koerper'])).toMatchObject({ kind: 'question', answers: [null] });
+      expect(run([5, 5, 5], emptyMoments(), ['koerper'])).toMatchObject({ kind: 'result', answers: [null, 5, 5, 5] });
+    });
+    it('überspringt auch einen Blickwinkel in der Mitte', () => {
+      const step = run([5, 5, 5], emptyMoments(), ['drang']);
+      expect(step).toMatchObject({ kind: 'result', answers: [5, null, 5, 5] });
+    });
+    it('stoppt früh, wenn der einzig gefragte der ersten beiden hoch ist', () => {
+      const step = run([8], moments, ['drang']);
+      expect(step.kind).toBe('result');
+      expect(step.answers).toEqual([8, null]);
+    });
+    it('fragt ohne Abschaltung weiter wie bisher', () => {
+      expect(start()).toMatchObject({ answers: [] });
+      expect(run([5, 5], moments, []).kind).toBe('question');
+    });
   });
 });
