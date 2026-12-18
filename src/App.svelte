@@ -25,6 +25,8 @@
   const list = $derived(listed(mine));
   const groups = $derived(byGroup(list));
   let selected = $state<string[]>([]);
+  /** Welche Seite der Auswahl offen ist: eine pro Gruppe. */
+  let pickPage = $state(0);
   let calm = $state(false);
   let step = $state.raw<Step>(start());
   let history = $state.raw<Step[]>([]);
@@ -86,6 +88,7 @@
     step = start();
     selected = [];
     calm = false;
+    pickPage = 0;
     view = 'flow';
     focusHeading();
   }
@@ -199,6 +202,15 @@
   function toggleCalm() {
     calm = !calm;
     if (calm) selected = [];
+  }
+  /** Die offene Seite, auch wenn sich die Liste geändert hat. */
+  const shown = $derived(Math.max(0, Math.min(pickPage, groups.length - 1)));
+  /** „Nichts“ und „ruhig“ stehen für sich: Dann geht es gleich zum Ergebnis. */
+  const alone = $derived(calm || selected.includes(NOTHING.id));
+  const lastPage = $derived(shown >= groups.length - 1);
+  function turn(by: -1 | 1) {
+    pickPage = shown + by;
+    focusHeading();
   }
   const choose = (selection: Selection) => go(answer(step, selection, list, moments));
   const finish = () => {
@@ -508,29 +520,44 @@
     <button class="quiet" onclick={cancelSetup}>Abbrechen</button>
 
   {:else if step.kind === 'pick'}
-    <h1 bind:this={heading} tabindex="-1">Was ist gerade da?</h1>
-    <p class="muted">Tipp an, was du bemerkst. Du kannst mehrere wählen.</p>
-    {#if !isSetUp(mine)}
-      <p class="muted small">Das sind Beispiele. Unter „Einrichten“ stellst du deine eigene Liste zusammen.</p>
+    {@const g = groups[shown]}
+    <p class="muted lead">Was ist gerade da?{groups.length > 1 ? ` · ${shown + 1} von ${groups.length}` : ''}</p>
+    <h1 bind:this={heading} tabindex="-1">{g?.group.name ?? 'Was ist gerade da?'}</h1>
+    {#if shown === 0}
+      <p class="muted">Tipp an, was du bemerkst. Du kannst mehrere wählen.</p>
+      {#if !isSetUp(mine)}
+        <p class="muted small">Das sind Beispiele. Unter „Einrichten“ stellst du deine eigene Liste zusammen.</p>
+      {/if}
+      <div class="chips" role="group" aria-label="Oder">
+        <button class="chip" aria-pressed={selected.includes(NOTHING.id)} onclick={() => toggle(NOTHING.id)}>{NOTHING.text}</button>
+        <button class="chip" aria-pressed={calm} onclick={toggleCalm}>{CALM_TEXT}</button>
+      </div>
     {/if}
-    <div class="chips" role="group" aria-label="Oder">
-      <button class="chip" aria-pressed={selected.includes(NOTHING.id)} onclick={() => toggle(NOTHING.id)}>{NOTHING.text}</button>
-      <button class="chip" aria-pressed={calm} onclick={toggleCalm}>{CALM_TEXT}</button>
-    </div>
-    {#each groups as g (g.group.id)}
-      <h2 class="grp">{g.group.name}</h2>
+    {#if g}
+      <p class="muted">{g.group.intro}</p>
       <div class="chips" role="group" aria-label={g.group.name}>
         {#each g.items as sign (sign.id)}
           <button class="chip" aria-pressed={selected.includes(sign.id)} onclick={() => toggle(sign.id)}>{sign.text}</button>
         {/each}
       </div>
-    {/each}
+    {/if}
+    {#if !lastPage && !alone && selected.length}
+      <button class="link" onclick={finish}>Fertig, das reicht</button>
+    {/if}
     <div class="space"></div>
     <div class="bar">
       <div class="row">
-        {#if history.length}<button class="quiet" onclick={back}>Zurück</button>{/if}
+        {#if shown > 0}
+          <button class="quiet" onclick={() => turn(-1)}>Zurück</button>
+        {:else if history.length}
+          <button class="quiet" onclick={back}>Zurück</button>
+        {/if}
         <button class="quiet" onclick={() => choose({ kind: 'unknown' })}>Weiß nicht</button>
-        <button class="primary" disabled={!calm && selected.length === 0} onclick={finish}>Fertig</button>
+        {#if lastPage || alone}
+          <button class="primary" disabled={!calm && selected.length === 0} onclick={finish}>Fertig</button>
+        {:else}
+          <button class="primary" onclick={() => turn(1)}>Weiter</button>
+        {/if}
       </div>
     </div>
     <button class="link" onclick={openMenu}>Einrichten</button>

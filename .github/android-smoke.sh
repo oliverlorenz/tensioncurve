@@ -73,7 +73,7 @@ adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
 tap "Nichts davon, ich bin ruhig"; tap "Fertig"
 tap "Einrichten"; tap "Momente und Anruf"; see "Denk an drei Momente"
 tap "Rückblick per Mitteilung"; tap "Speichern"
-tap "Schwitzen"; tap "Gedanken kreisen"; tap "Fertig"
+tap "Schwitzen"; tap "Weiter"; tap "Weiter"; tap "Gedanken kreisen"; tap "Fertig, das reicht"
 # Kein fremder Screen schiebt sich über das Ergebnis.
 see "Am meisten zählt: Schwitzen."; sleep 3; see "Am meisten zählt: Schwitzen."; shot 4-mittel
 # Zwei Tage vorstellen, Mitteilung antippen
