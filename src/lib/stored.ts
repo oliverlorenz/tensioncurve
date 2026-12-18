@@ -12,7 +12,10 @@ export function storedItems(moments: Moments, person: Person, assessments: reado
     const text = moments[m.id].trim();
     if (text) items.push(`${m.label}: ${text}`);
   }
-  const contact = [person.name, person.phone].map((t) => t.trim()).filter(Boolean).join(', ');
+  const contact = [person.name, person.phone]
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .join(', ');
   if (contact) items.push(`Zum Anrufen: ${contact}`);
   if (mine && (isSetUp(mine) || Object.keys(mine.learned).length || Object.keys(mine.used).length)) {
     const { known, own } = counts(mine);
@@ -25,6 +28,7 @@ export function storedItems(moments: Moments, person: Person, assessments: reado
     if (learned) items.push(`Aus dem Rückblick gelernt: ${learned === 1 ? '1 Zeichen' : `${learned} Zeichen`}`);
   }
   const first = assessments[0];
-  if (first) items.push(`${assessments.length === 1 ? '1 Einschätzung' : `${assessments.length} Einschätzungen`} seit ${day.format(first.at)}`);
+  if (first)
+    items.push(`${assessments.length === 1 ? '1 Einschätzung' : `${assessments.length} Einschätzungen`} seit ${day.format(first.at)}`);
   return items;
 }

@@ -25,7 +25,10 @@ vi.mock('@capacitor/preferences', () => ({
   },
 }));
 vi.mock('@capacitor/app', () => ({
-  App: { minimizeApp: vi.fn(async () => {}), addListener: (name: string, f: (event: never) => void) => call(name, () => void device.listeners.set(name, f)) },
+  App: {
+    minimizeApp: vi.fn(async () => {}),
+    addListener: (name: string, f: (event: never) => void) => call(name, () => void device.listeners.set(name, f)),
+  },
 }));
 vi.mock('@capacitor/local-notifications', () => ({
   LocalNotifications: {
@@ -58,7 +61,11 @@ beforeEach(() => {
   device.release = null;
   vi.useRealTimers();
   vi.spyOn(console, 'error').mockImplementation(() => {});
-  vi.stubGlobal('localStorage', { getItem: (k: string) => web.get(k) ?? null, setItem: (k: string, v: string) => void web.set(k, v), removeItem: (k: string) => void web.delete(k) });
+  vi.stubGlobal('localStorage', {
+    getItem: (k: string) => web.get(k) ?? null,
+    setItem: (k: string, v: string) => void web.set(k, v),
+    removeItem: (k: string) => void web.delete(k),
+  });
 });
 
 describe('Speicher der App', () => {

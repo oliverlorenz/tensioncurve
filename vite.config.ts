@@ -37,7 +37,10 @@ function contentSecurityPolicy(): Plugin {
       const header = /Content-Security-Policy "([^"]+)"/.exec(readFileSync('deploy/headers.conf', 'utf8'))?.[1];
       if (!header) throw new Error('Keine Content-Security-Policy in deploy/headers.conf gefunden');
       // frame-ancestors wirkt nur als Header.
-      const content = header.split('; ').filter((rule) => !rule.startsWith('frame-ancestors')).join('; ');
+      const content = header
+        .split('; ')
+        .filter((rule) => !rule.startsWith('frame-ancestors'))
+        .join('; ');
       return [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content }, injectTo: 'head-prepend' }];
     },
   };

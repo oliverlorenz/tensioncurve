@@ -7,9 +7,9 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k.startsWith('tensioncurve-') && k !== CACHE).map((k) => caches.delete(k))),
-    ),
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('tensioncurve-') && k !== CACHE).map((k) => caches.delete(k)))),
   );
 });
 
@@ -18,6 +18,9 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const key = event.request.mode === 'navigate' ? './' : event.request;
   event.respondWith(
-    caches.open(CACHE).then((cache) => cache.match(key, { ignoreVary: true })).then((hit) => hit ?? fetch(event.request)),
+    caches
+      .open(CACHE)
+      .then((cache) => cache.match(key, { ignoreVary: true }))
+      .then((hit) => hit ?? fetch(event.request)),
   );
 });
