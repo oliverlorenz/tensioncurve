@@ -46,7 +46,7 @@ Die Android-App verpackt dieselbe Web-App mit Capacitor. Dazu kommt eine Kachel 
 npm run android  # Web-App bauen und in das Android-Projekt übernehmen
 ```
 
-Danach `android/` in Android Studio öffnen. Ohne Android Studio: GitHub baut bei jedem Lauf die fertige App, herunterladbar unter „Artifacts“ als `anspannung-<Nummer>`.
+Danach `android/` in Android Studio öffnen. Ohne Android Studio: GitHub baut bei jedem Lauf die fertige App, herunterladbar unter „Artifacts“ als `anspannung-<Nummer>.apk`, ohne ZIP, mit `gh run download <Lauf> -n anspannung-<Nummer>.apk` direkt installierbar.
 
 Signiert wird sie mit dem eigenen Schlüssel aus den Secrets `ANDROID_KEYSTORE` (Datei, base64) und `ANDROID_KEYSTORE_PASSWORD`, Alias `tensioncurve`. Fehlen die Secrets, nimmt GitHub einen Testschlüssel und warnt. Solche Apps lassen sich nicht über eine mit dem eigenen Schlüssel installieren und umgekehrt.
 
