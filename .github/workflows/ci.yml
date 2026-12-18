@@ -95,6 +95,15 @@ jobs:
         working-directory: android
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      # Android-Lint auf der Release-Variante, scheitert an Fehlern (Issue #73).
+      - run: ./gradlew lintRelease --console=plain
+        working-directory: android
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-lint-${{ github.run_number }}
+          path: android/app/build/reports/lint-results-release.html
+          if-no-files-found: ignore
       - name: Signatur prüfen
         run: |
           cp app/build/outputs/apk/release/app-release.apk /tmp/app.apk
@@ -134,12 +143,34 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      # Ein gespeicherter Schnappschuss des frisch gestarteten Emulators spart den Kaltstart (Issue #73).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: avd-cache
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-35-google_apis-x86_64-pixel_6
+      - if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: echo "Schnappschuss für den Cache erstellt."
       - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 35
           arch: x86_64
           target: google_apis
           profile: pixel_6
+          force-avd-creation: false
+          # Ohne Speichern: Jeder Lauf beginnt beim selben sauberen Stand.
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: ./.github/android-smoke.sh
       - if: always()
@@ -155,15 +186,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: docker build -t tensioncurve .
+      - run: docker build -t tensioncurve:test .
       - name: Container wie auf dem Server starten
-        run: |
-          docker run -d --name app --read-only --tmpfs /tmp --cap-drop ALL -p 8080:8080 tensioncurve
-          curl --retry 10 --retry-all-errors --retry-delay 1 -fsS http://localhost:8080/ | grep -q '<title>Anspannung</title>'
-          curl -fsS http://localhost:8080/sw.js | grep -q 'tensioncurve-'
-          curl -fsSI http://localhost:8080/ | grep -i 'content-security-policy'
-      - if: failure()
-        run: docker logs app
+        run: ./.github/container-smoke.sh tensioncurve:test
+      # Scheitert an hohen Lücken in der letzten Stufe, also dem, was ausgeliefert wird (Issue #80).
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: tensioncurve:test
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
 
   image:
     if: github.event_name == 'push'
@@ -175,6 +207,24 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # Erst prüfen, dann veröffentlichen: Ein kaputtes Image kommt nie nach latest (Issue #80).
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: tensioncurve:test
+          cache-from: type=gha
+      - name: Container wie auf dem Server starten
+        run: ./.github/container-smoke.sh tensioncurve:test
+      # Scheitert an hohen Lücken in der letzten Stufe, also dem, was ausgeliefert wird (Issue #80).
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: tensioncurve:test
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+      - id: version
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -186,11 +236,14 @@ jobs:
           images: ghcr.io/${{ github.repository }}
           tags: |
             type=raw,value=latest
+            type=raw,value=${{ steps.version.outputs.version }}
             type=sha
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           push: true
+          provenance: mode=max
+          sbom: true
           platforms: linux/amd64,linux/arm64
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -208,3 +261,43 @@ jobs:
       - name: Scheitern, wenn ein Job gescheitert ist oder abgebrochen wurde
         if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         run: exit 1
+
+  # Grüne Dependabot-Updates von Werkzeugen gehen ohne Handarbeit nach dev (Issue #72).
+  # Nie automatisch: alles, was in der App landet. Svelte ist zwar eine Dev-Abhängigkeit,
+  # seine Laufzeit steckt aber im Bundle. @capacitor/cli gehört zum Android-Build.
+  auto-merge:
+    needs: [ci-result]
+    if: >-
+      !cancelled() &&
+      needs.ci-result.result == 'success' &&
+      github.event_name == 'pull_request' &&
+      github.actor == 'dependabot[bot]' &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.base.ref == 'dev'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+      - name: Patch und Minor von Werkzeugen und Actions mergen
+        if: >-
+          (steps.meta.outputs.update-type == 'version-update:semver-patch' ||
+          steps.meta.outputs.update-type == 'version-update:semver-minor') &&
+          ((steps.meta.outputs.package-ecosystem == 'npm_and_yarn' &&
+          steps.meta.outputs.dependency-type == 'direct:development' &&
+          !contains(steps.meta.outputs.dependency-names, '@capacitor/') &&
+          !contains(steps.meta.outputs.dependency-names, 'svelte')) ||
+          steps.meta.outputs.package-ecosystem == 'github_actions')
+        # Nur der getestete Stand. GitHub berechnet die Mergebarkeit verzögert, daher die Wiederholung.
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if gh pr merge --merge --match-head-commit "$HEAD_SHA" "$PR_URL"; then exit 0; fi
+            sleep 10
+          done
+          exit 1
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

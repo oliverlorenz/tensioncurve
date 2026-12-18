@@ -4,6 +4,7 @@ version: 2
 updates:
   - package-ecosystem: npm
     directory: /
+    target-branch: dev
     schedule:
       interval: weekly
       day: monday
@@ -41,6 +42,7 @@ updates:
 
   - package-ecosystem: github-actions
     directory: /
+    target-branch: dev
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
@@ -52,6 +54,7 @@ updates:
 
   - package-ecosystem: gradle
     directory: /android
+    target-branch: dev
     schedule:
       interval: weekly
     cooldown:
@@ -69,6 +72,7 @@ updates:
 
   - package-ecosystem: docker
     directory: /
+    target-branch: dev
     schedule:
       interval: weekly
     cooldown:
