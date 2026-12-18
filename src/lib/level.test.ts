@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adjust, CALM_RANGE, hasExtreme, isVeryHigh, label, middle, score, word } from './level';
+import { around, CALM_RANGE, center, hasExtreme, isVeryHigh, label, LEVELS, middle, score, word } from './level';
 import { SIGNS } from './signs';
 
 const text = (w: number[]) => label(score(w)!);
@@ -71,15 +71,48 @@ describe('Ruhig', () => {
   });
 });
 
-describe('adjust', () => {
-  it('macht einen breiten Bereich enger', () => {
-    expect(adjust({ low: 4, high: 7 }, 1)).toEqual({ low: 6, high: 7 });
-    expect(adjust({ low: 4, high: 7 }, -1)).toEqual({ low: 4, high: 5 });
+describe('around und LEVELS', () => {
+  it('legt den Bereich um ein gewähltes Level und bleibt auf der Skala', () => {
+    expect(around(5)).toEqual({ low: 4, high: 6 });
+    expect(around(1)).toEqual({ low: 1, high: 3 });
+    expect(around(10)).toEqual({ low: 9, high: 10 });
   });
-  it('verschiebt schmale Bereiche und bleibt auf der Skala', () => {
-    expect(adjust({ low: 5, high: 5 }, 1)).toEqual({ low: 6, high: 6 });
-    expect(adjust({ low: 1, high: 2 }, -1)).toEqual({ low: 1, high: 2 });
-    expect(adjust({ low: 9, high: 10 }, 1)).toEqual({ low: 9, high: 10 });
+  it('beschreibt jedes Level von 1 bis 10 genau einmal', () => {
+    expect(LEVELS.map((l) => l.level)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(LEVELS.every((l) => l.text.length > 10)).toBe(true);
+  });
+});
+
+describe('Beziehungen', () => {
+  const item = (id: string, weight: number, group = 'koerper') => ({ id, weight, group });
+  it('zählt dasselbe Symptom nicht doppelt', () => {
+    const other = center([item('k-schwitzen', 5), item('k-herz-rast', 5)]);
+    const twin = center([item('k-schwitzen', 5), item('k-schweiss-kalt', 5)]);
+    const alone = center([item('k-schwitzen', 5)]);
+    expect(twin).toBe(alone);
+    expect(other).toBeGreaterThan(twin);
+  });
+  it('zählt Zeichen aus verschiedenen Gruppen mehr als aus derselben', () => {
+    const same = center([item('k-schwitzen', 5), item('k-magen', 5), item('k-kiefer', 5)]);
+    const mixed = center([item('k-schwitzen', 5), item('d-weg', 5, 'drang'), item('g-kreisen', 5, 'gedanken')]);
+    expect(mixed).toBeGreaterThan(same);
+  });
+  it('senkt nie, wenn ein Zeichen dazukommt, auch mit Beziehungen', () => {
+    const ids = SIGNS.filter((s) => s.weight < 9.5);
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+    for (let run = 0; run < 400; run++) {
+      const picked: { id: string; weight: number; group: string }[] = [];
+      let last = 0;
+      for (let k = 0; k < 8; k++) {
+        const s = ids[Math.floor(rnd() * ids.length)]!;
+        if (picked.some((p) => p.id === s.id)) continue;
+        picked.push({ id: s.id, weight: s.weight, group: s.group });
+        const now = center(picked);
+        expect(now).toBeGreaterThanOrEqual(last);
+        last = now;
+      }
+    }
   });
 });
 

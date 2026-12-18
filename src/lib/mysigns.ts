@@ -85,13 +85,13 @@ export const byGroup = (list: readonly Listed[]): { group: (typeof GROUPS)[numbe
  * Verschiebt die Gewichte der genannten Zeichen: `+1` heißt „es war mehr“, `-1` „es war weniger“.
  * Unbekannte und sehr starke Zeichen bleiben unverändert.
  */
-export function learn(m: Mine, ids: readonly string[], direction: -1 | 1): Mine {
+export function learn(m: Mine, ids: readonly string[], direction: -1 | 1, step = LEARN_STEP): Mine {
   const byId = new Map(listAll(m).map((s) => [s.id, s]));
   const learned = { ...m.learned };
   for (const id of new Set(ids)) {
     const s = byId.get(id);
     if (!s || s.base >= EXTREME) continue;
-    const next = Math.round(((learned[id] ?? 0) + direction * LEARN_STEP) * 100) / 100;
+    const next = Math.round(((learned[id] ?? 0) + direction * step) * 100) / 100;
     learned[id] = Math.max(-LEARN_LIMIT, Math.min(LEARN_LIMIT, next));
     if (learned[id] === 0) delete learned[id];
   }

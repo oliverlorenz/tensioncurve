@@ -9,6 +9,7 @@ export interface Picked {
   id: string;
   text: string;
   weight: number;
+  group?: string;
 }
 
 export type Step =
@@ -24,8 +25,8 @@ export const start = (): Step => ({ kind: 'pick' });
 
 /** Die angetippten Zeichen, das stärkste zuerst. Unbekannte Kennungen fallen weg. */
 export function pickedFrom(list: readonly Listed[], ids: readonly string[]): Picked[] {
-  const byId = new Map<string, Picked>(list.map((s) => [s.id, { id: s.id, text: s.text, weight: s.weight }]));
-  byId.set(NOTHING.id, { id: NOTHING.id, text: NOTHING.text, weight: NOTHING.weight });
+  const byId = new Map<string, Picked>(list.map((s) => [s.id, { id: s.id, text: s.text, weight: s.weight, group: s.group }]));
+  byId.set(NOTHING.id, { id: NOTHING.id, text: NOTHING.text, weight: NOTHING.weight, group: NOTHING.group });
   return [...new Set(ids)]
     .map((id) => byId.get(id))
     .filter((s): s is Picked => s !== undefined)
@@ -46,7 +47,7 @@ export function answer(step: Step, selection: Selection, list: readonly Listed[]
   if (selection.kind === 'unknown') return { kind: 'open' };
   const signs = selection.kind === 'calm' ? [] : pickedFrom(list, selection.ids);
   const weights = signs.map((s) => s.weight);
-  const range = selection.kind === 'calm' ? CALM_RANGE : score(weights);
+  const range = selection.kind === 'calm' ? CALM_RANGE : score(signs);
   if (!range) return { kind: 'open' };
   // Nach sehr starken Zeichen keine weitere Frage.
   const anchor = hasExtreme(weights) ? null : anchorFor(moments, range);

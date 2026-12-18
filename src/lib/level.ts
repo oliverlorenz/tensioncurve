@@ -3,6 +3,7 @@
  * Ohne Oberfläche und ohne Speicher, damit sich die Regeln einzeln testen lassen.
  * Alle Werte sind gesetzt, nicht gemessen.
  */
+import { strength } from './relations';
 import { EXTREME } from './signs';
 
 export interface Range {
@@ -23,28 +24,70 @@ const MAX_EXTRA = 0.6;
 /** Ein sehr starkes Zeichen darf nicht weggemittelt werden. */
 const EXTREME_CENTER = 9;
 
+/** Ein Zeichen für die Auswertung. Ohne Kennung zählt nur das Gewicht. */
+export interface Scored {
+  weight: number;
+  id?: string;
+  group?: string;
+}
+
+const SAME_GROUP = 0.75;
+const RELATED = 0.5;
+
+/**
+ * Wie viel ein Zeichen als Gesellschaft für ein anderes zählt (0 bis 1). Dasselbe Symptom in anderen Worten zählt gar nicht,
+ * Verwandtes halb, ein weiteres aus derselben Gruppe etwas weniger als eins aus einer anderen Gruppe.
+ */
+function company(a: Scored, b: Scored): number {
+  const s = a.id && b.id ? strength(a.id, b.id) : null;
+  if (s === 3) return 0;
+  if (s === 2) return RELATED;
+  return a.group && a.group === b.group ? SAME_GROUP : 1;
+}
+
 /**
  * Mitte des Bereichs. Jedes Zeichen kann „das stärkste“ sein: Es zählt sein Gewicht abzüglich ALONE, dazu kommt
- * PER_COMPANION für jedes andere Zeichen in der Nähe. Es zählt das beste Zeichen. Wer mehr antippt, senkt also nie.
+ * PER_COMPANION für jedes andere Zeichen in der Nähe, je nach Nähe der beiden gewichtet. Es zählt das beste Zeichen.
+ * Wer mehr antippt, senkt also nie.
  */
-function center(weights: readonly number[]): number {
+export function center(items: readonly Scored[]): number {
   const best = Math.max(
-    ...weights.map((w, i) => {
-      const company = weights.filter((x, j) => j !== i && x >= w - COMPANY).length;
-      return w - ALONE + Math.min(ALONE, company * PER_COMPANION);
+    ...items.map((a, i) => {
+      const near = items.reduce((sum, b, j) => (j !== i && b.weight >= a.weight - COMPANY ? sum + company(a, b) : sum), 0);
+      return a.weight - ALONE + Math.min(ALONE, near * PER_COMPANION);
     }),
   );
-  const extra = Math.min(MAX_EXTRA, Math.max(0, weights.length - 3) * PER_EXTRA_SIGN);
-  const top = Math.max(...weights);
+  const extra = Math.min(MAX_EXTRA, Math.max(0, items.length - 3) * PER_EXTRA_SIGN);
+  const top = Math.max(...items.map((x) => x.weight));
   return top >= EXTREME ? Math.max(best + extra, EXTREME_CENTER) : best + extra;
 }
 
 /** Bereich aus den Gewichten der angetippten Zeichen. `null`, wenn keins angetippt wurde. */
-export function score(weights: readonly number[]): Range | null {
-  if (weights.length === 0) return null;
-  const low = Math.max(1, Math.round(center(weights)) - 1);
+export function score(signs: readonly (number | Scored)[]): Range | null {
+  if (signs.length === 0) return null;
+  const low = Math.max(1, Math.round(center(signs.map((x) => (typeof x === 'number' ? { weight: x } : x)))) - 1);
   return { low, high: Math.min(10, low + 2) };
 }
+
+/** Der Bereich, der um ein Level liegt, das der Nutzer selbst gewählt hat. */
+export function around(level: number): Range {
+  const low = Math.max(1, Math.min(9, Math.round(level) - 1));
+  return { low, high: Math.min(10, low + 2) };
+}
+
+/** Was die Level ungefähr bedeuten. Für die Rückmeldung unter dem Ergebnis. */
+export const LEVELS: readonly { level: number; text: string }[] = [
+  { level: 1, text: 'Tief entspannt, nichts drückt.' },
+  { level: 2, text: 'Ruhig und gelassen.' },
+  { level: 3, text: 'Leichte Unruhe im Hintergrund, kaum der Rede wert.' },
+  { level: 4, text: 'Spürbar angespannt, aber gut zu tragen.' },
+  { level: 5, text: 'Deutlich angespannt. Ich merke es, kann aber klar denken.' },
+  { level: 6, text: 'Viel Spannung. Ruhig zu bleiben kostet Kraft.' },
+  { level: 7, text: 'Stark angespannt. Denken und Handeln fallen schwerer.' },
+  { level: 8, text: 'Sehr stark. Ich komme kaum noch zur Ruhe.' },
+  { level: 9, text: 'An der Grenze. Klar denken und reagieren fällt sehr schwer.' },
+  { level: 10, text: 'Äußerster Punkt. Ich brauche jetzt jemanden.' },
+];
 
 export const hasExtreme = (weights: readonly number[]): boolean => weights.some((w) => w >= EXTREME);
 
@@ -60,14 +103,3 @@ export function word(r: Range): string {
 }
 
 export const label = (r: Range): string => (r.low === r.high ? `${r.low}` : `${r.low}–${r.high}`);
-
-/** „Eher weniger“ (-1) oder „Eher mehr“ (1): breiter Bereich wird enger, schmaler wandert. */
-export function adjust(r: Range, direction: -1 | 1): Range {
-  const width = r.high - r.low;
-  if (width > 1) {
-    const low = direction < 0 ? r.low : r.high - 1;
-    return { low, high: low + 1 };
-  }
-  const low = Math.max(1, Math.min(10 - width, r.low + direction));
-  return { low, high: low + width };
-}

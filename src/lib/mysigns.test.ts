@@ -47,6 +47,9 @@ describe('Lernen', () => {
     expect(weight(m, 'k-schwitzen')).toBeCloseTo(5 + LEARN_STEP);
     expect(weight(learn(m, ['k-schwitzen'], -1), 'k-schwitzen')).toBe(5);
   });
+  it('verschiebt bei einer größeren Korrektur um einen größeren Schritt', () => {
+    expect(weight(learn(set(ids), ['k-schwitzen'], -1, 1), 'k-schwitzen')).toBeCloseTo(4);
+  });
   it('bleibt in der Grenze', () => {
     let m = set(ids);
     for (let i = 0; i < 30; i++) m = learn(m, ['g-rasen'], 1);
