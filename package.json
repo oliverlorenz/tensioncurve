@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "e2e": "playwright test",
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "android": "vite build && cap sync android",
     "audit": "audit-ci --config audit-ci.jsonc",
@@ -19,6 +20,7 @@
   "devDependencies": {
     "@capacitor/cli": "^9.2.0",
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@types/node": "^22.20.8",
     "@vitest/coverage-v8": "^5.1.2",

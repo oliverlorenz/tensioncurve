@@ -16,6 +16,7 @@ Voraussetzung: Node 24 oder neuer. Gebaut und getestet wird mit der Version aus 
 npm install
 npm run dev      # lokal starten
 npm test         # Auswertung und Ablauf testen
+npm run e2e      # Hauptwege im Browser, vorher einmal: npx playwright install chromium
 npm run check    # Typen prüfen
 npm run build    # fertige App nach dist/
 npm run preview  # gebaute App ansehen, mit Offline-Speicher
