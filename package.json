@@ -11,7 +11,9 @@
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "android": "vite build && cap sync android",
     "audit": "audit-ci --config audit-ci.jsonc",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "lint:prettier": "prettier --check .",
+    "format": "prettier --write ."
   },
   "devDependencies": {
     "@capacitor/cli": "^9.2.0",
@@ -21,9 +23,12 @@
     "@vitest/coverage-v8": "^5.1.2",
     "audit-ci": "^7.1.1",
     "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-no-only-tests": "^3.4.0",
     "eslint-plugin-svelte": "^3.24.1",
     "globals": "^17.15.0",
+    "prettier": "^3.10.3",
+    "prettier-plugin-svelte": "^4.2.0",
     "svelte": "^5.61.1",
     "svelte-check": "^4.8.1",
     "typescript": "^6.0.3",

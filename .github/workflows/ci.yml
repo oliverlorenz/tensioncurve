@@ -46,6 +46,7 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run lint
+      - run: npm run lint:prettier
       - run: npm test
       - name: Testabdeckung in der Zusammenfassung
         if: always()

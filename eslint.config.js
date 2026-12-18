@@ -3,6 +3,7 @@
 import js from '@eslint/js';
 import svelte from 'eslint-plugin-svelte';
 import noOnlyTests from 'eslint-plugin-no-only-tests';
+import prettier from 'eslint-config-prettier';
 import globals from 'globals';
 import ts from 'typescript-eslint';
 
@@ -11,6 +12,9 @@ export default ts.config(
   js.configs.recommended,
   ...ts.configs.recommendedTypeChecked,
   ...svelte.configs.recommended,
+  // Formatierung macht Prettier (Issue #74).
+  prettier,
+  ...svelte.configs.prettier,
   {
     languageOptions: {
       globals: { ...globals.browser },
