@@ -5,6 +5,10 @@ const device = vi.hoisted(() => ({
   listeners: new Map<string, (event: never) => void>(),
   fail: new Set<string>(),
   hang: new Set<string>(),
+  /** Reihenfolge der Aufrufe an die Mitteilungen. */
+  log: [] as string[],
+  /** Hält das Planen auf, bis der Test es freigibt. */
+  release: null as (() => void) | null,
 }));
 const call = vi.hoisted(() => async <T>(name: string, job: () => T): Promise<T> => {
   if (device.hang.has(name)) return new Promise(() => {});
@@ -24,7 +28,14 @@ vi.mock('@capacitor/app', () => ({
   App: { minimizeApp: vi.fn(async () => {}), addListener: (name: string, f: (event: never) => void) => call(name, () => void device.listeners.set(name, f)) },
 }));
 vi.mock('@capacitor/local-notifications', () => ({
-  LocalNotifications: { addListener: (name: string, f: (event: never) => void) => call(name, () => void device.listeners.set(name, f)) },
+  LocalNotifications: {
+    addListener: (name: string, f: (event: never) => void) => call(name, () => void device.listeners.set(name, f)),
+    requestPermissions: async () => ({ display: 'granted' }),
+    checkPermissions: async () => ({ display: 'granted' }),
+    createChannel: async () => {},
+    schedule: () => new Promise<void>((resolve) => (device.release = () => (device.log.push('schedule'), resolve()))),
+    cancel: async () => void device.log.push('cancel'),
+  },
 }));
 
 const web = new Map<string, string>();
@@ -43,6 +54,8 @@ async function startApp() {
 
 beforeEach(() => {
   for (const part of [device.entries, device.listeners, device.fail, device.hang, web]) part.clear();
+  device.log.length = 0;
+  device.release = null;
   vi.useRealTimers();
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.stubGlobal('localStorage', { getItem: (k: string) => web.get(k) ?? null, setItem: (k: string, v: string) => void web.set(k, v), removeItem: (k: string) => void web.delete(k) });
@@ -89,6 +102,38 @@ describe('Speicher der App', () => {
     expect(await s.confirmed(() => s.saveFields('person', kim))).toBe(false);
     expect(await s.confirmed(s.deleteAll)).toBe(false);
     expect(web.size).toBe(0);
+  });
+
+  it('nimmt einen neuen Eintrag zurück, wenn er nicht gespeichert werden kann', async () => {
+    const s = await startApp();
+    device.fail.add('set');
+    expect(await s.confirmed(() => s.saveFields('person', kim))).toBe(false);
+    expect(s.loadFields('person', empty, 40)).toEqual(empty);
+  });
+});
+
+describe('Mitteilungen', () => {
+  it('sagt eine Mitteilung erst ab, wenn das Planen fertig ist', async () => {
+    await startApp();
+    const review = await import('./review');
+    expect(await review.setReview(true)).toBe(true);
+    review.record({ low: 4, high: 6 }, ['g-kreisen']);
+    const cancelled = review.cancelReminder();
+    await vi.waitFor(() => expect(device.release).not.toBeNull());
+    expect(device.log).toEqual([]);
+    device.release!();
+    await cancelled;
+    expect(device.log).toEqual(['schedule', 'cancel']);
+  });
+
+  it('öffnet beim Tippen auf die Mitteilung den Rückblick', async () => {
+    await startApp();
+    const opened = vi.fn();
+    (await import('./signals')).handle({ back: () => true, start: () => {}, review: opened });
+    const tap = device.listeners.get('localNotificationActionPerformed') as unknown as (e: { actionId: string }) => void;
+    tap({ actionId: 'dismiss' });
+    tap({ actionId: 'tap' });
+    expect(opened).toHaveBeenCalledTimes(1);
   });
 });
 
