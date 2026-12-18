@@ -1,0 +1,9 @@
+dist
+android
+coverage
+node_modules
+package-lock.json
+# Nur Code wird formatiert, Doku und Konfiguration bleiben, wie sie sind (Issue #74).
+*.md
+*.yml
+*.yaml

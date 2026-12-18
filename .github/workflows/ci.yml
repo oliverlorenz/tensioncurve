@@ -13,6 +13,26 @@ permissions:
   contents: read
 
 jobs:
+  # Reine Doku-Änderungen brauchen weder Emulator noch Container (Issue #71).
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      app: ${{ steps.filter.outputs.app }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          # "app" ist wahr, sobald eine Datei kein Markdown ist.
+          predicate-quantifier: every
+          filters: |
+            app:
+              - '**'
+              - '!**/*.md'
+
   test:
     runs-on: ubuntu-latest
     steps:
@@ -25,6 +45,9 @@ jobs:
         run: grep -qx "ARG NODE_VERSION=$(tr -d '[:space:]' < .nvmrc)" Dockerfile
       - run: npm ci
       - run: npm run check
+      - run: npm run lint
+      - run: npm run lint:prettier
+      - run: npm run lint:knip
       - run: npm test
       - name: Testabdeckung in der Zusammenfassung
         if: always()
@@ -37,7 +60,9 @@ jobs:
         run: grep -q 'http-equiv="Content-Security-Policy"' dist/index.html
 
   android:
-    needs: test
+    needs: [test, changes]
+    # Auf main läuft immer alles.
+    if: github.event_name == 'push' || needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     env:
       # Steigt mit jedem Lauf. Google Play verlangt für jede neue Version einen höheren Wert.
@@ -125,8 +150,8 @@ jobs:
 
   # Pull Request: Image bauen und kurz starten, nichts veröffentlichen.
   probe:
-    if: github.event_name == 'pull_request'
-    needs: test
+    if: github.event_name == 'pull_request' && needs.changes.outputs.app == 'true'
+    needs: [test, changes]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -171,3 +196,15 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # Ein einziger Pflicht-Check für das Ruleset auf main (Issue #66).
+  # Übersprungene Jobs zählen als bestanden, nur Fehler und Abbrüche nicht.
+  ci-result:
+    name: CI result
+    if: always()
+    needs: [changes, test, android, probe, image]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Scheitern, wenn ein Job gescheitert ist oder abgebrochen wurde
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1

@@ -4,8 +4,23 @@
   import { around, isVeryHigh, label, LEVELS, middle, word } from './lib/level';
   import { loadMoments, MAX_LENGTH, MOMENTS, saveMoments } from './lib/moments';
   import {
-    basicIds, byGroup, countUse, isSetUp, LEARN_STEP, learn, listed, loadMine, MIN_SIGNS, OWN_MAX_COUNT, OWN_MAX_LENGTH, saveMine, similar, TIMINGS,
-    type Listed, type Mine, type Timing,
+    basicIds,
+    byGroup,
+    countUse,
+    isSetUp,
+    LEARN_STEP,
+    learn,
+    listed,
+    loadMine,
+    MIN_SIGNS,
+    OWN_MAX_COUNT,
+    OWN_MAX_LENGTH,
+    saveMine,
+    similar,
+    TIMINGS,
+    type Listed,
+    type Mine,
+    type Timing,
   } from './lib/mysigns';
   import { CALM_TEXT, GROUPS, NOTHING, SIGNS, type GroupId } from './lib/signs';
   import { callFor, loadPerson, PERSON_MAX_LENGTH, personProblem, savePerson } from './lib/person';
@@ -13,8 +28,19 @@
   import { confirmed, deleteAll, storageReadable } from './lib/storage';
   import { storedItems } from './lib/stored';
   import {
-    answerReview, cancelReminder, candidate, correct, forget, loadAssessments, record, reviewAvailable, reviewEnabled, setReview, when,
-    type Assessment, type Fit,
+    answerReview,
+    cancelReminder,
+    candidate,
+    correct,
+    forget,
+    loadAssessments,
+    record,
+    reviewAvailable,
+    reviewEnabled,
+    setReview,
+    when,
+    type Assessment,
+    type Fit,
   } from './lib/review';
   import { handle } from './lib/signals';
 
@@ -56,16 +82,22 @@
   let heading = $state<HTMLElement>();
 
   // Screenreader lesen nach jedem Wechsel die neue Überschrift.
-  async function focusHeading() {
-    await tick();
-    heading?.focus({ preventScroll: true });
-    window.scrollTo(0, 0);
+  /** Nach dem Zeichnen, damit die neue Überschrift schon da ist. */
+  function focusHeading() {
+    void tick().then(() => {
+      heading?.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    });
   }
   function go(next: Step) {
     history = [...history, step];
     step = next;
     fix = null;
-    if (next.kind === 'result') recorded = record(next.range, next.signs.map((s) => s.id));
+    if (next.kind === 'result')
+      recorded = record(
+        next.range,
+        next.signs.map((s) => s.id),
+      );
     focusHeading();
   }
   function back() {
@@ -105,7 +137,13 @@
     if (recorded !== null) forget(recorded);
     const next = swap(step, step.signs[0].id, to.id, [...listed(mine), to]);
     step = next;
-    recorded = next.kind === 'result' ? record(next.range, next.signs.map((s) => s.id)) : null;
+    recorded =
+      next.kind === 'result'
+        ? record(
+            next.range,
+            next.signs.map((s) => s.id),
+          )
+        : null;
     focusHeading();
   }
   function setLevel(level: number) {
@@ -161,7 +199,9 @@
     return ids.flatMap((id) => {
       const s = byId.get(id);
       if (s) return [s];
-      return id === NOTHING.id ? [{ id, text: NOTHING.text, group: NOTHING.group, weight: NOTHING.weight, base: NOTHING.weight, own: false, uses: 0 }] : [];
+      return id === NOTHING.id
+        ? [{ id, text: NOTHING.text, group: NOTHING.group, weight: NOTHING.weight, base: NOTHING.weight, own: false, uses: 0 }]
+        : [];
     });
   }
   function openReview() {
@@ -252,7 +292,12 @@
   const removeOwn = (id: string) => (draft.own = draft.own.filter((o) => o.id !== id));
   /** Zeichen der Gruppe, die der Nutzer kennt, mit seiner Einordnung. */
   function ratable(group: GroupId): { id: string; text: string; own: boolean; timing?: Timing }[] {
-    const standard = SIGNS.filter((s) => s.group === group && draft.known.includes(s.id)).map((s) => ({ id: s.id, text: s.text, own: false, timing: draft.timing[s.id] }));
+    const standard = SIGNS.filter((s) => s.group === group && draft.known.includes(s.id)).map((s) => ({
+      id: s.id,
+      text: s.text,
+      own: false,
+      timing: draft.timing[s.id],
+    }));
     const own = draft.own.filter((o) => o.group === group).map((o) => ({ id: o.id, text: o.text, own: true, timing: o.timing }));
     return [...standard, ...own];
   }
@@ -269,7 +314,8 @@
     if (await confirmed(() => saveMine({ ...draft }))) {
       mine = loadMine();
       restart();
-    } else problem = `Speichern hat nicht geklappt. ${inApp ? 'Starte die App neu und versuch es noch einmal.' : 'Vielleicht sperrt der Browser den Speicher.'}`;
+    } else
+      problem = `Speichern hat nicht geklappt. ${inApp ? 'Starte die App neu und versuch es noch einmal.' : 'Vielleicht sperrt der Browser den Speicher.'}`;
   }
   const nextPage = () => (page < LAST_PAGE ? goPage(page + 1) : saveSigns());
   async function save() {
@@ -282,11 +328,13 @@
     const ok = await confirmed(() => [saveMoments(moments), savePerson(person)].every(Boolean));
     if (ok && reviewAvailable() && wantsReview !== reviewEnabled() && !(await setReview(wantsReview))) {
       wantsReview = false;
-      problem = 'Dein Handy erlaubt dieser App keine Mitteilungen. Du kannst das in den Android-Einstellungen ändern. Alles andere ist gespeichert.';
+      problem =
+        'Dein Handy erlaubt dieser App keine Mitteilungen. Du kannst das in den Android-Einstellungen ändern. Alles andere ist gespeichert.';
       return;
     }
     if (ok) restart();
-    else problem = `Speichern hat nicht geklappt. ${inApp ? 'Starte die App neu und versuch es noch einmal.' : 'Vielleicht sperrt der Browser den Speicher.'}`;
+    else
+      problem = `Speichern hat nicht geklappt. ${inApp ? 'Starte die App neu und versuch es noch einmal.' : 'Vielleicht sperrt der Browser den Speicher.'}`;
   }
   async function askDelete() {
     deleting = 'fragen';
@@ -313,8 +361,10 @@
       if (view === 'data') closeData();
       else if (view === 'setup') cancelSetup();
       else if (view === 'menu') restart();
-      else if (view === 'signs') (page > 0 ? goPage(page - 1) : openMenu());
-      else if (view === 'review') restart();
+      else if (view === 'signs') {
+        if (page > 0) goPage(page - 1);
+        else openMenu();
+      } else if (view === 'review') restart();
       else if (history.length) back();
       else return false;
       return true;
@@ -338,10 +388,15 @@
       {@const items = storedItems(moments, person, assessments, mine)}
       <h1 bind:this={heading} tabindex="-1">Deine Daten</h1>
       {#if !storageReadable()}
-        <p class="muted lead">Der Speicher lässt sich gerade nicht lesen. Starte die App neu. Hilft das nicht, kannst du die Daten dieser App in den Android-Einstellungen löschen.</p>
+        <p class="muted lead">
+          Der Speicher lässt sich gerade nicht lesen. Starte die App neu. Hilft das nicht, kannst du die Daten dieser App in den
+          Android-Einstellungen löschen.
+        </p>
       {:else if items.length}
         <p class="muted lead">Das ist auf diesem Gerät gespeichert. Es verlässt das Gerät nicht.</p>
-        <ul class="stored">{#each items as item (item)}<li>{item}</li>{/each}</ul>
+        <ul class="stored">
+          {#each items as item (item)}<li>{item}</li>{/each}
+        </ul>
       {:else}
         <p class="muted lead">Auf diesem Gerät ist nichts von dir gespeichert.</p>
       {/if}
@@ -350,7 +405,9 @@
       {#if deleting === 'fragen'}
         <p class="problem" id="delete-question">Wirklich alles löschen? Das lässt sich nicht rückgängig machen.</p>
         <div class="row">
-          <button class="quiet" bind:this={keepButton} aria-describedby="delete-question" onclick={() => (deleting = 'nein')}>Behalten</button>
+          <button class="quiet" bind:this={keepButton} aria-describedby="delete-question" onclick={() => (deleting = 'nein')}>
+            Behalten
+          </button>
           <button class="quiet" onclick={confirmDelete}>Ja, löschen</button>
         </div>
       {:else if items.length}
@@ -394,12 +451,17 @@
     {#if page > 0}
       <div class="progress">
         <span>Schritt {page} von {LAST_PAGE}</span>
-        <span class="bars" aria-hidden="true">{#each { length: LAST_PAGE } as _, i (i)}<i class:on={i < page}></i>{/each}</span>
+        <span class="bars" aria-hidden="true">
+          {#each { length: LAST_PAGE } as _, i (i)}<i class:on={i < page}></i>{/each}
+        </span>
       </div>
     {/if}
     {#if page === 0}
       <h1 bind:this={heading} tabindex="-1">Meine Zeichen</h1>
-      <p class="muted">Die App fragt dich im Moment nicht nach einer Zahl. Sie zeigt dir Zeichen, und du tippst an, was gerade da ist. Aus dem, was du antippst, schließt sie im Hintergrund auf deine Anspannung.</p>
+      <p class="muted">
+        Die App fragt dich im Moment nicht nach einer Zahl. Sie zeigt dir Zeichen, und du tippst an, was gerade da ist. Aus dem, was du
+        antippst, schließt sie im Hintergrund auf deine Anspannung.
+      </p>
       <p class="muted">Damit die Liste zu dir passt, richtest du sie einmal ein:</p>
       <ul class="levels">
         <li><strong>1. Was kennst du?</strong><span>Du tippst an, was du von dir kennst. Das wird deine Liste.</span></li>
@@ -417,7 +479,11 @@
       {@const all = SIGNS.filter((s) => s.group === group.id)}
       <h1 bind:this={heading} tabindex="-1">{group.name}</h1>
       <p class="muted">{group.intro}</p>
-      <p class="muted">Tipp an, was du schon einmal bei dir bemerkt hast. Es geht nicht um jetzt. Was du nicht kennst, lässt du aus. {all.filter((s) => draft.known.includes(s.id)).length} von {all.length} gewählt.</p>
+      <p class="muted">
+        Tipp an, was du schon einmal bei dir bemerkt hast. Es geht nicht um jetzt. Was du nicht kennst, lässt du aus. {all.filter((s) =>
+          draft.known.includes(s.id),
+        ).length} von {all.length} gewählt.
+      </p>
       <div class="chips" role="group" aria-label={group.name}>
         {#each all as s (s.id)}
           <button class="chip" aria-pressed={draft.known.includes(s.id)} onclick={() => toggleKnown(s.id)}>{s.text}</button>
@@ -429,17 +495,25 @@
       <label>
         Mein Zeichen
         <input
-          type="text" autocomplete="off" maxlength={OWN_MAX_LENGTH} placeholder="Zum Beispiel: Ohren glühen"
-          bind:this={ownField} bind:value={ownText}
+          type="text"
+          autocomplete="off"
+          maxlength={OWN_MAX_LENGTH}
+          placeholder="Zum Beispiel: Ohren glühen"
+          bind:this={ownField}
+          bind:value={ownText}
         />
       </label>
       <p class="muted small">Wo gehört es hin?</p>
       <div class="chips" role="group" aria-label="Gruppe">
-        {#each GROUPS as g (g.id)}<button class="chip small" aria-pressed={ownGroup === g.id} onclick={() => (ownGroup = g.id)}>{g.name}</button>{/each}
+        {#each GROUPS as g (g.id)}<button class="chip small" aria-pressed={ownGroup === g.id} onclick={() => (ownGroup = g.id)}>
+            {g.name}
+          </button>{/each}
       </div>
       <p class="muted small">Wann merkst du es?</p>
       <div class="chips" role="group" aria-label="Wann merkst du es?">
-        {#each TIMINGS as t (t.id)}<button class="chip small" aria-pressed={ownTiming === t.id} onclick={() => (ownTiming = t.id)}>{t.label}</button>{/each}
+        {#each TIMINGS as t (t.id)}<button class="chip small" aria-pressed={ownTiming === t.id} onclick={() => (ownTiming = t.id)}>
+            {t.label}
+          </button>{/each}
       </div>
       {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
       <button class="quiet" onclick={addOwn}>Hinzufügen</button>
@@ -447,13 +521,21 @@
         <h2>Deine eigenen Zeichen</h2>
         <ul class="stored">
           {#each draft.own as o (o.id)}
-            <li class="own"><span>{o.text}</span><button class="link" aria-label={`${o.text} entfernen`} onclick={() => removeOwn(o.id)}>Entfernen</button></li>
+            <li class="own">
+              <span>{o.text}</span><button class="link" aria-label={`${o.text} entfernen`} onclick={() => removeOwn(o.id)}>
+                Entfernen
+              </button>
+            </li>
           {/each}
         </ul>
       {/if}
     {:else}
       <h1 bind:this={heading} tabindex="-1">Wann merkst du das?</h1>
-      <p class="muted">Optional. Sag grob, wann du ein Zeichen bei dir bemerkst. <strong>Früh</strong>: schon wenn es gerade anfängt. <strong>Wenn es viel ist</strong>: wenn es richtig viel wird. <strong>Erst spät</strong>: erst wenn fast nichts mehr geht. <strong>Am Limit</strong>: erst wenn gar nichts mehr geht. Wer das antippt, bekommt gleich „sehr hoch“.</p>
+      <p class="muted">
+        Optional. Sag grob, wann du ein Zeichen bei dir bemerkst. <strong>Früh</strong>: schon wenn es gerade anfängt.
+        <strong>Wenn es viel ist</strong>: wenn es richtig viel wird. <strong>Erst spät</strong>: erst wenn fast nichts mehr geht.
+        <strong>Am Limit</strong>: erst wenn gar nichts mehr geht. Wer das antippt, bekommt gleich „sehr hoch“.
+      </p>
       <p class="muted">Was du offen lässt, ordnet die App selbst ein. Mit der Zeit lernt sie aus deinem Rückblick dazu.</p>
       {#each GROUPS as g (g.id)}
         {@const rows = ratable(g.id)}
@@ -463,7 +545,9 @@
             <div class="rate">
               <span>{r.text}</span>
               <div class="chips" role="group" aria-label={`Wann merkst du: ${r.text}`}>
-                {#each TIMINGS as t (t.id)}<button class="chip small" aria-pressed={r.timing === t.id} onclick={() => rate(r, t.id)}>{t.label}</button>{/each}
+                {#each TIMINGS as t (t.id)}<button class="chip small" aria-pressed={r.timing === t.id} onclick={() => rate(r, t.id)}>
+                    {t.label}
+                  </button>{/each}
               </div>
             </div>
           {/each}
@@ -500,8 +584,11 @@
     <label>
       Telefonnummer
       <input
-        type="tel" autocomplete="off" maxlength={PERSON_MAX_LENGTH}
-        bind:this={phoneField} bind:value={person.phone}
+        type="tel"
+        autocomplete="off"
+        maxlength={PERSON_MAX_LENGTH}
+        bind:this={phoneField}
+        bind:value={person.phone}
         aria-invalid={problem !== '' && personProblem(person) !== null}
       />
     </label>
@@ -511,7 +598,10 @@
         <input type="checkbox" bind:checked={wantsReview} />
         Rückblick per Mitteilung
       </label>
-      <p class="muted">Zwei kurze Fragen, ob das Level gepasst hat. Dafür merkt sich die App deine Einschätzungen. Nach sehr hoher Anspannung fragt sie nicht.</p>
+      <p class="muted">
+        Zwei kurze Fragen, ob das Level gepasst hat. Dafür merkt sich die App deine Einschätzungen. Nach sehr hoher Anspannung fragt sie
+        nicht.
+      </p>
     {/if}
     <p class="muted">Alles bleibt auf diesem Gerät.</p>
 
@@ -519,7 +609,6 @@
     {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
     <button class="primary" onclick={save}>Speichern</button>
     <button class="quiet" onclick={cancelSetup}>Abbrechen</button>
-
   {:else if step.kind === 'pick'}
     {@const g = groups[shown]}
     <p class="muted lead">Was ist gerade da?{groups.length > 1 ? ` · ${shown + 1} von ${groups.length}` : ''}</p>
@@ -576,7 +665,12 @@
   {:else if step.kind === 'result'}
     {@const veryHigh = isVeryHigh(step.range)}
     {@const call = veryHigh ? callFor(person) : null}
-    {@const nearby = veryHigh ? [] : similar(mine, step.signs.map((s) => s.id))}
+    {@const nearby = veryHigh
+      ? []
+      : similar(
+          mine,
+          step.signs.map((s) => s.id),
+        )}
     <h1 class="plain muted" bind:this={heading} tabindex="-1">Deine Anspannung</h1>
     <div aria-live="polite">
       <p class="number">{label(step.range)}</p>
@@ -641,60 +735,326 @@
     margin: 0 auto;
     padding: max(2rem, env(safe-area-inset-top) + 1rem) 1.25rem max(1.5rem, env(safe-area-inset-bottom) + 0.5rem);
   }
-  h1 { font-size: 2.1rem; line-height: 1.2; text-wrap: balance; overflow-wrap: anywhere; }
-  h1.moment { font-size: 2.5rem; }
-  h1.plain { font-size: 1.35rem; font-weight: 400; }
-  .muted { color: var(--muted); font-size: 1.25rem; line-height: 1.4; }
-  .lead { font-size: 1.4rem; }
-  .space { flex: 1; }
-  .progress { display: flex; align-items: center; gap: 1.25rem; font-size: 1.35rem; color: var(--muted); }
-  .bars { display: flex; flex: 1; gap: 6px; }
-  .bars i { flex: 1; height: 6px; border-radius: 3px; background: var(--line); }
-  .bars i.on { background: var(--accent); }
-  .choice { min-height: 5.75rem; border-radius: 20px; background: var(--card); font-size: 1.6rem; font-weight: 700; }
-  h2 { margin: 1.5rem 0 0; font-size: 1.6rem; line-height: 1.2; }
-  a.primary { display: flex; align-items: center; justify-content: center; padding: 0.75rem 1rem; text-align: center; text-decoration: none; overflow-wrap: anywhere; }
-  .primary { min-height: 4.5rem; border-radius: 20px; background: var(--accent); color: var(--ground); font-size: 1.5rem; font-weight: 700; }
-  .row { display: flex; gap: 0.75rem; }
-  .quiet { flex: 1 1 0; min-height: 3.75rem; padding: 0.4rem 0.6rem; border: 2px solid var(--line); border-radius: 18px; background: none; font-size: 1.2rem; line-height: 1.15; }
-  main > .quiet { flex: none; }
-  .number { font-size: 7.75rem; font-weight: 700; line-height: 1; letter-spacing: -0.03em; }
-  .word { font-size: 1.7rem; font-weight: 700; }
-  .note { min-height: 2.8em; }
-  ul { display: flex; flex-direction: column; gap: 0.25rem; margin: 0; padding: 0; list-style: none; }
-  li { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: 0.75rem; align-items: center; min-height: 2.5rem; font-size: 1.25rem; }
-  label { display: flex; flex-direction: column; gap: 0.5rem; font-size: 1.3rem; font-weight: 700; }
-  textarea, input { width: 100%; padding: 0.875rem 1rem; border: 0; border-radius: 16px; background: var(--card); font-weight: 400; resize: none; }
-  input { min-height: 3.75rem; }
-  .problem { font-size: 1.25rem; line-height: 1.4; }
-  .nowrap { white-space: nowrap; }
-  .switch { flex-direction: row; align-items: center; gap: 1rem; min-height: 3.75rem; padding: 0 1rem; border-radius: 16px; background: var(--card); }
-  .switch input { flex: none; width: 1.75rem; height: 1.75rem; min-height: 0; margin: 0; accent-color: var(--accent); }
-  .stored { gap: 0.5rem; }
-  .stored li { display: block; min-height: 0; padding: 0.875rem 1rem; border-radius: 16px; background: var(--card); overflow-wrap: anywhere; }
-  .link { align-self: center; min-height: 2.75rem; padding: 0 1rem; background: none; color: var(--muted); font-size: 1.1rem; text-decoration: underline; text-underline-offset: 0.2em; }
-  textarea::placeholder { color: var(--muted); opacity: 1; }
-  .small { font-size: 1.1rem; }
-  .choice.small { min-height: 4.5rem; font-size: 1.3rem; }
-  .levels { gap: 0.5rem; }
-  .levels li { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 0; padding: 0.75rem 1rem; border-radius: 16px; background: var(--card); font-size: 1.15rem; line-height: 1.3; }
-  .levels strong { font-size: 1.25rem; }
-  .scale { gap: 0.4rem; }
-  .scale li { display: block; min-height: 0; }
-  .level { display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); gap: 0.5rem; align-items: baseline; width: 100%; min-height: 3.5rem; padding: 0.6rem 1rem; border: 2px solid var(--line); border-radius: 14px; background: none; font-size: 1.1rem; line-height: 1.3; text-align: left; }
-  .level strong { font-size: 1.3rem; }
-  .level.inside { border-color: var(--accent); background: var(--card); }
-  .grp { margin: 0.75rem 0 0; font-size: 1.3rem; color: var(--muted); }
-  .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-  .chip { min-height: 3.25rem; padding: 0.5rem 1rem; border: 2px solid var(--line); border-radius: 16px; background: none; font-size: 1.2rem; line-height: 1.2; text-align: left; }
-  .chip.small { min-height: 2.75rem; padding: 0.3rem 0.75rem; font-size: 1rem; }
-  .chip[aria-pressed='true'] { border-color: var(--accent); background: var(--card); font-weight: 700; }
-  .rate { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.75rem 1rem; border-radius: 16px; background: var(--card); font-size: 1.15rem; line-height: 1.3; }
-  .picked { gap: 0.4rem; }
-  .picked li { display: block; min-height: 0; padding: 0.6rem 1rem; border-radius: 14px; background: var(--card); font-size: 1.15rem; }
-  li.own { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+  h1 {
+    font-size: 2.1rem;
+    line-height: 1.2;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+  h1.moment {
+    font-size: 2.5rem;
+  }
+  h1.plain {
+    font-size: 1.35rem;
+    font-weight: 400;
+  }
+  .muted {
+    color: var(--muted);
+    font-size: 1.25rem;
+    line-height: 1.4;
+  }
+  .lead {
+    font-size: 1.4rem;
+  }
+  .space {
+    flex: 1;
+  }
+  .progress {
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+    font-size: 1.35rem;
+    color: var(--muted);
+  }
+  .bars {
+    display: flex;
+    flex: 1;
+    gap: 6px;
+  }
+  .bars i {
+    flex: 1;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--line);
+  }
+  .bars i.on {
+    background: var(--accent);
+  }
+  .choice {
+    min-height: 5.75rem;
+    border-radius: 20px;
+    background: var(--card);
+    font-size: 1.6rem;
+    font-weight: 700;
+  }
+  h2 {
+    margin: 1.5rem 0 0;
+    font-size: 1.6rem;
+    line-height: 1.2;
+  }
+  a.primary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.75rem 1rem;
+    text-align: center;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+  .primary {
+    min-height: 4.5rem;
+    border-radius: 20px;
+    background: var(--accent);
+    color: var(--ground);
+    font-size: 1.5rem;
+    font-weight: 700;
+  }
+  .row {
+    display: flex;
+    gap: 0.75rem;
+  }
+  .quiet {
+    flex: 1 1 0;
+    min-height: 3.75rem;
+    padding: 0.4rem 0.6rem;
+    border: 2px solid var(--line);
+    border-radius: 18px;
+    background: none;
+    font-size: 1.2rem;
+    line-height: 1.15;
+  }
+  main > .quiet {
+    flex: none;
+  }
+  .number {
+    font-size: 7.75rem;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.03em;
+  }
+  .word {
+    font-size: 1.7rem;
+    font-weight: 700;
+  }
+  .note {
+    min-height: 2.8em;
+  }
+  ul {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+    gap: 0.75rem;
+    align-items: center;
+    min-height: 2.5rem;
+    font-size: 1.25rem;
+  }
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    font-size: 1.3rem;
+    font-weight: 700;
+  }
+  textarea,
+  input {
+    width: 100%;
+    padding: 0.875rem 1rem;
+    border: 0;
+    border-radius: 16px;
+    background: var(--card);
+    font-weight: 400;
+    resize: none;
+  }
+  input {
+    min-height: 3.75rem;
+  }
+  .problem {
+    font-size: 1.25rem;
+    line-height: 1.4;
+  }
+  .nowrap {
+    white-space: nowrap;
+  }
+  .switch {
+    flex-direction: row;
+    align-items: center;
+    gap: 1rem;
+    min-height: 3.75rem;
+    padding: 0 1rem;
+    border-radius: 16px;
+    background: var(--card);
+  }
+  .switch input {
+    flex: none;
+    width: 1.75rem;
+    height: 1.75rem;
+    min-height: 0;
+    margin: 0;
+    accent-color: var(--accent);
+  }
+  .stored {
+    gap: 0.5rem;
+  }
+  .stored li {
+    display: block;
+    min-height: 0;
+    padding: 0.875rem 1rem;
+    border-radius: 16px;
+    background: var(--card);
+    overflow-wrap: anywhere;
+  }
+  .link {
+    align-self: center;
+    min-height: 2.75rem;
+    padding: 0 1rem;
+    background: none;
+    color: var(--muted);
+    font-size: 1.1rem;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  textarea::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+  .small {
+    font-size: 1.1rem;
+  }
+  .choice.small {
+    min-height: 4.5rem;
+    font-size: 1.3rem;
+  }
+  .levels {
+    gap: 0.5rem;
+  }
+  .levels li {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    min-height: 0;
+    padding: 0.75rem 1rem;
+    border-radius: 16px;
+    background: var(--card);
+    font-size: 1.15rem;
+    line-height: 1.3;
+  }
+  .levels strong {
+    font-size: 1.25rem;
+  }
+  .scale {
+    gap: 0.4rem;
+  }
+  .scale li {
+    display: block;
+    min-height: 0;
+  }
+  .level {
+    display: grid;
+    grid-template-columns: 2.25rem minmax(0, 1fr);
+    gap: 0.5rem;
+    align-items: baseline;
+    width: 100%;
+    min-height: 3.5rem;
+    padding: 0.6rem 1rem;
+    border: 2px solid var(--line);
+    border-radius: 14px;
+    background: none;
+    font-size: 1.1rem;
+    line-height: 1.3;
+    text-align: left;
+  }
+  .level strong {
+    font-size: 1.3rem;
+  }
+  .level.inside {
+    border-color: var(--accent);
+    background: var(--card);
+  }
+  .grp {
+    margin: 0.75rem 0 0;
+    font-size: 1.3rem;
+    color: var(--muted);
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .chip {
+    min-height: 3.25rem;
+    padding: 0.5rem 1rem;
+    border: 2px solid var(--line);
+    border-radius: 16px;
+    background: none;
+    font-size: 1.2rem;
+    line-height: 1.2;
+    text-align: left;
+  }
+  .chip.small {
+    min-height: 2.75rem;
+    padding: 0.3rem 0.75rem;
+    font-size: 1rem;
+  }
+  .chip[aria-pressed='true'] {
+    border-color: var(--accent);
+    background: var(--card);
+    font-weight: 700;
+  }
+  .rate {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem;
+    border-radius: 16px;
+    background: var(--card);
+    font-size: 1.15rem;
+    line-height: 1.3;
+  }
+  .picked {
+    gap: 0.4rem;
+  }
+  .picked li {
+    display: block;
+    min-height: 0;
+    padding: 0.6rem 1rem;
+    border-radius: 14px;
+    background: var(--card);
+    font-size: 1.15rem;
+  }
+  li.own {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
   /* Der Knopf bleibt sichtbar, auch wenn die Liste lang ist. */
-  .bar { position: sticky; bottom: 0; z-index: 1; display: flex; flex-direction: column; gap: 0.6rem; margin-top: 0.5rem; padding: 0.75rem 0 0.25rem; background: var(--ground); }
-  .bar .row .primary { flex: 2 1 0; min-height: 3.75rem; padding: 0 0.5rem; font-size: 1.3rem; }
-  .primary:disabled { opacity: 0.4; cursor: default; }
+  .bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    margin-top: 0.5rem;
+    padding: 0.75rem 0 0.25rem;
+    background: var(--ground);
+  }
+  .bar .row .primary {
+    flex: 2 1 0;
+    min-height: 3.75rem;
+    padding: 0 0.5rem;
+    font-size: 1.3rem;
+  }
+  .primary:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
 </style>

@@ -15,7 +15,7 @@ export const TIMINGS: readonly { id: Timing; label: string; weight: number }[] =
   { id: 'limit', label: 'Am Limit', weight: EXTREME },
 ];
 
-export interface OwnSign {
+interface OwnSign {
   id: string;
   text: string;
   group: GroupId;
@@ -64,7 +64,15 @@ export interface Listed {
 /** Standardzeichen, wie die Einrichtung sie sieht. */
 const makeStandard = (m: Mine, s: Sign): Listed => {
   const base = m.timing[s.id] ? timingWeight(m.timing[s.id]!) : s.weight;
-  return { id: s.id, text: s.text, group: s.group, base, weight: withLearned(base, m.learned[s.id] ?? 0), own: false, uses: m.used[s.id] ?? 0 };
+  return {
+    id: s.id,
+    text: s.text,
+    group: s.group,
+    base,
+    weight: withLearned(base, m.learned[s.id] ?? 0),
+    own: false,
+    uses: m.used[s.id] ?? 0,
+  };
 };
 
 const timingWeight = (t: Timing): number => TIMINGS.find((x) => x.id === t)!.weight;
@@ -77,7 +85,15 @@ function listAll(m: Mine): Listed[] {
   const standard = SIGNS.filter((s) => (known ? known.has(s.id) : s.basic)).map((s) => makeStandard(m, s));
   const own = m.own.map((o): Listed => {
     const base = timingWeight(o.timing);
-    return { id: o.id, text: o.text, group: o.group, base, weight: withLearned(base, m.learned[o.id] ?? 0), own: true, uses: m.used[o.id] ?? 0 };
+    return {
+      id: o.id,
+      text: o.text,
+      group: o.group,
+      base,
+      weight: withLearned(base, m.learned[o.id] ?? 0),
+      own: true,
+      uses: m.used[o.id] ?? 0,
+    };
   });
   return [...standard, ...own];
 }
@@ -90,7 +106,9 @@ export function listed(m: Mine): Listed[] {
 
 /** Nach Gruppen, in der Reihenfolge der Gruppen. Ohne leere Gruppen. Innerhalb einer Gruppe stehen die am häufigsten gewählten vorn. */
 export const byGroup = (list: readonly Listed[]): { group: (typeof GROUPS)[number]; items: Listed[] }[] =>
-  GROUPS.map((group) => ({ group, items: list.filter((s) => s.group === group.id).sort((a, b) => b.uses - a.uses) })).filter((g) => g.items.length > 0);
+  GROUPS.map((group) => ({ group, items: list.filter((s) => s.group === group.id).sort((a, b) => b.uses - a.uses) })).filter(
+    (g) => g.items.length > 0,
+  );
 
 /** Zählt die gewählten Zeichen um eins hoch, jedes höchstens einmal. */
 export function countUse(m: Mine, ids: readonly string[]): Mine {
@@ -141,7 +159,8 @@ export function loadMine(): Mine {
   if (isRecord(raw.learned)) {
     const valid = new Set([...ids, ...m.own.map((o) => o.id)]);
     for (const [id, v] of Object.entries(raw.learned)) {
-      if (valid.has(id) && typeof v === 'number' && Number.isFinite(v) && v !== 0) m.learned[id] = Math.max(-LEARN_LIMIT, Math.min(LEARN_LIMIT, v));
+      if (valid.has(id) && typeof v === 'number' && Number.isFinite(v) && v !== 0)
+        m.learned[id] = Math.max(-LEARN_LIMIT, Math.min(LEARN_LIMIT, v));
     }
   }
   if (isRecord(raw.used)) {
@@ -165,7 +184,11 @@ export function saveMine(m: Mine): boolean {
     learned: Object.fromEntries(Object.entries(m.learned).filter(([id]) => valid.has(id))),
     used: Object.fromEntries(Object.entries(m.used).filter(([id]) => valid.has(id))),
   };
-  const empty = clean.known === null && Object.keys(clean.learned).length === 0 && Object.keys(clean.timing).length === 0 && Object.keys(clean.used).length === 0;
+  const empty =
+    clean.known === null &&
+    Object.keys(clean.learned).length === 0 &&
+    Object.keys(clean.timing).length === 0 &&
+    Object.keys(clean.used).length === 0;
   return empty ? removeEntry('signs') : saveJson('signs', clean);
 }
 
@@ -173,7 +196,7 @@ export function saveMine(m: Mine): boolean {
 export const counts = (m: Mine): { known: number; own: number } => ({ known: (m.known ?? []).length + m.own.length, own: m.own.length });
 
 /** Ein Zeichen der Standardliste oder ein eigenes, auch wenn es nicht in der Liste des Nutzers steht. */
-export function lookup(m: Mine, id: string): Listed | undefined {
+function lookup(m: Mine, id: string): Listed | undefined {
   const own = m.own.find((o) => o.id === id);
   if (own) return listAll(m).find((l) => l.id === id);
   const s = SIGNS.find((x) => x.id === id);

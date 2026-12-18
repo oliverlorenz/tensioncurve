@@ -1,6 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  answerReview, candidate, correct, forget, loadAssessments, record, reminderTime, reviewEnabled, setReview, useReminder, when, type Reminder,
+  answerReview,
+  candidate,
+  correct,
+  forget,
+  loadAssessments,
+  record,
+  reminderTime,
+  reviewEnabled,
+  setReview,
+  useReminder,
+  when,
+  type Reminder,
 } from './review';
 import { deleteAll, useBackend } from './storage';
 
@@ -10,7 +21,12 @@ const NOW = new Date(2026, 11, 17, 17, 40).getTime();
 
 beforeEach(() => {
   const store = new Map<string, string>();
-  useBackend({ keys: () => [...store.keys()], get: (k) => store.get(k) ?? null, set: (k, v) => void store.set(k, v), remove: (k) => void store.delete(k) });
+  useBackend({
+    keys: () => [...store.keys()],
+    get: (k) => store.get(k) ?? null,
+    set: (k, v) => void store.set(k, v),
+    remove: (k) => void store.delete(k),
+  });
   vi.clearAllMocks();
   reminder.allow.mockResolvedValue(true);
   useReminder(reminder);

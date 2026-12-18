@@ -6,7 +6,10 @@ import { emptyMine, listed, type Mine } from './mysigns';
 import { NOTHING } from './signs';
 
 const moments: Moments = { ruhig: 'Sonntag am See', angespannt: 'Im Stau', viel: 'Abend vor dem Umzug' };
-const mine: Mine = { ...emptyMine(), known: ['k-schwitzen', 'g-kreisen', 'v-knapp', 'k-herz-rast', 'k-schultern', 'd-warten', 'k-zittern'] };
+const mine: Mine = {
+  ...emptyMine(),
+  known: ['k-schwitzen', 'g-kreisen', 'v-knapp', 'k-herz-rast', 'k-schultern', 'd-warten', 'k-zittern'],
+};
 const list = listed(mine);
 const pick = (ids: string[], m = moments): Step => answer(start(), { kind: 'signs', ids }, list, m);
 

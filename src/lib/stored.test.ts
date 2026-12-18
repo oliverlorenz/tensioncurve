@@ -23,7 +23,13 @@ it('nennt die Häufigkeit der gewählten Zeichen', () => {
 
 it('nennt eigene Zeichen, Einordnung und Gelerntes', () => {
   const own = { id: 'own-1', text: 'Kiefer verspannt', group: 'koerper' as const, timing: 'viel' as const };
-  const mine = { ...emptyMine(), known: ['k-schwitzen', 'g-kreisen'], own: [own], timing: { 'k-schwitzen': 'viel' as const }, learned: { 'g-kreisen': 1, 'k-schwitzen': -1 } };
+  const mine = {
+    ...emptyMine(),
+    known: ['k-schwitzen', 'g-kreisen'],
+    own: [own],
+    timing: { 'k-schwitzen': 'viel' as const },
+    learned: { 'g-kreisen': 1, 'k-schwitzen': -1 },
+  };
   expect(storedItems(emptyMoments(), emptyPerson(), [], mine)).toEqual([
     expect.stringMatching(/^Meine Zeichen: \d+, davon 1 eigene$/),
     'Von dir eingeordnet: 1 Zeichen',

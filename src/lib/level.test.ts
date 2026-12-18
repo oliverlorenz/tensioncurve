@@ -100,7 +100,7 @@ describe('Beziehungen', () => {
   it('senkt nie, wenn ein Zeichen dazukommt, auch mit Beziehungen', () => {
     const ids = SIGNS.filter((s) => s.weight < 9.5);
     let seed = 7;
-    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+    const rnd = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
     for (let run = 0; run < 400; run++) {
       const picked: { id: string; weight: number; group: string }[] = [];
       let last = 0;
@@ -118,8 +118,13 @@ describe('Beziehungen', () => {
 
 describe('Wort', () => {
   it('hat ein Wort je Bereich', () => {
-    expect([[1, 3], [4, 6], [7, 9], [9, 10]].map(([low, high]) => word({ low: low!, high: high! }))).toEqual([
-      'Ruhig', 'Angespannt', 'Hoch angespannt', 'Sehr hoch angespannt',
-    ]);
+    expect(
+      [
+        [1, 3],
+        [4, 6],
+        [7, 9],
+        [9, 10],
+      ].map(([low, high]) => word({ low: low!, high: high! })),
+    ).toEqual(['Ruhig', 'Angespannt', 'Hoch angespannt', 'Sehr hoch angespannt']);
   });
 });

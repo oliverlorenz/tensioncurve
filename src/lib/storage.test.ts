@@ -4,7 +4,11 @@ import { deleteAll, loadFields, saveFields } from './storage';
 beforeEach(() => {
   const store: Record<string, string> = {};
   // Wie im Browser: Object.keys liefert nur die gespeicherten Schlüssel.
-  const api = { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => void (store[k] = v), removeItem: (k: string) => void delete store[k] };
+  const api = {
+    getItem: (k: string) => store[k] ?? null,
+    setItem: (k: string, v: string) => void (store[k] = v),
+    removeItem: (k: string) => void delete store[k],
+  };
   vi.stubGlobal('localStorage', new Proxy(store, { get: (t, k: string) => (k in api ? api[k as keyof typeof api] : t[k]) }));
 });
 afterEach(() => vi.unstubAllGlobals());

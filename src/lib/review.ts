@@ -14,8 +14,8 @@ export interface Assessment {
   /** Der Nutzer hat das Level unter dem Ergebnis selbst gewählt. Dann wird nicht noch einmal gefragt. */
   corrected?: boolean;
   fit?: Fit;
-  /** Was am ehesten verraten hat. */
-  sign?: string | 'unklar';
+  /** Was am ehesten verraten hat: die Kennung eines Zeichens oder `'unklar'`. */
+  sign?: string;
 }
 
 /** Mitteilungen des Geräts. Im Browser nicht gesetzt, dann gibt es keinen Rückblick. */

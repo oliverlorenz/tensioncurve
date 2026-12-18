@@ -151,4 +151,3 @@ export const NOTHING: Sign = { id: 'nichts', group: 'koerper', text: 'Ich spüre
 export const CALM_TEXT = 'Nichts davon, ich bin ruhig';
 
 export const signById = (id: string): Sign | undefined => (id === NOTHING.id ? NOTHING : SIGNS.find((s) => s.id === id));
-export const groupOf = (id: GroupId): Group => GROUPS.find((g) => g.id === id)!;
