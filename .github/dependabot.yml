@@ -1,0 +1,78 @@
+# Wöchentliche Updates für alle vier Ökosysteme (Issue #63).
+# Capacitor-Majors brauchen `npx cap migrate` und den Emulator-Test, siehe README.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 5
+    commit-message:
+      prefix: "fix"
+      prefix-development: "chore"
+      include: "scope"
+    ignore:
+      # TypeScript 7 (Go-Port) hat die klassische Compiler-API nicht mehr, auf die
+      # svelte-check angewiesen ist. Wie in .lib-typescript erst freigeben, wenn das
+      # Werkzeug TypeScript 7 unterstützt.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+    groups:
+      # Alle @capacitor/*-Pakete müssen immer gemeinsam wandern.
+      capacitor:
+        patterns:
+          - "@capacitor/*"
+      svelte:
+        patterns:
+          - "svelte"
+          - "svelte-check"
+          - "@sveltejs/*"
+      vite:
+        patterns:
+          - "vite"
+          - "vitest"
+          - "@vitest/*"
+      typescript:
+        patterns:
+          - "typescript"
+          - "@types/node"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 5
+    commit-message:
+      prefix: "ci"
+      include: "scope"
+
+  - package-ecosystem: gradle
+    directory: /android
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    groups:
+      androidx:
+        patterns:
+          - "androidx.*"
+      android-gradle-plugin:
+        patterns:
+          - "com.android.tools.build:*"
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    commit-message:
+      prefix: "chore"
+      include: "scope"

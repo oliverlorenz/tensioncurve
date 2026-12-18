@@ -12,7 +12,13 @@ fail() {
 }
 # warten, bis ein Text zu sehen ist
 see() {
-  for _ in $(seq 1 20); do if dump | grep -qF "$1"; then echo "ok: $1"; return; fi; sleep 2; done
+  for _ in $(seq 1 20); do
+    d=$(dump)
+    if grep -qF "$1" <<<"$d"; then echo "ok: $1"; return; fi
+    # Der Pixel Launcher des Emulators meldet sich manchmal beim Start nicht. Das ist nicht die App.
+    if grep -qF "isn't responding" <<<"$d"; then at=$(middle "Wait"); [ -n "$at" ] && adb shell input tap $at; fi
+    sleep 2
+  done
   fail "$1"
 }
 # Mitte des Elements, wenn es ganz im Bild liegt. Elemente am Rand sind abgeschnitten und flach.
@@ -23,7 +29,7 @@ text,h=sys.argv[1],int(sys.argv[2])
 for n in re.findall(r"<node[^>]*>",sys.stdin.read()):
     if f"text=\"{text}\"" in n or f"content-desc=\"{text}\"" in n:
         a,b,c,d=map(int,re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"",n).groups())
-        if d-b>20 and b>h*.04 and d<h*.96: print((a+c)//2,(b+d)//2); break' "$1" "$H"
+        if d-b>20 and b>h*.04 and d<h*.985: print((a+c)//2,(b+d)//2); break' "$1" "$H"
 }
 tap() {
   for n in $(seq 1 14); do
@@ -36,24 +42,40 @@ tap() {
   fail "$1"
 }
 read -r W H < <(adb shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+' | tr x ' ')
-adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+# Absturzhinweise anderer Apps dürfen den Test nicht verdecken.
+adb shell settings put global hide_error_dialogs 1
+
+# Veraltete WebView: Erklärung statt leerem Bildschirm
+adb install -r /tmp/zu-alt.apk
 adb shell am start -W -n $PKG/.MainActivity
-see "Was macht dein Körper?"; shot 1-start
-tap "Taub, wie abgeschnitten"; see "Kannst du gerade kurz abwarten?"
-adb shell input keyevent BACK; see "Was macht dein Körper?"
-tap "Taub, wie abgeschnitten"; tap "Nein"; see "Sehr hoch angespannt"; shot 2-ergebnis
+see "Die App kann gerade nicht starten."; shot 0-veraltet
+adb uninstall $PKG
+# Release-Variante, wie sie auf Handys kommt
+adb install -r /tmp/app.apk
+if adb shell dumpsys package $PKG | grep -q android.permission.INTERNET; then fail "Keine Berechtigung für das Internet"; fi
+echo "ok: keine Berechtigung für das Internet"
+# Version aus package.json, Code aus dem Lauf
+adb shell dumpsys package $PKG > shots/paket.txt
+want="versionName=$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')"
+grep -q "$want" shots/paket.txt && grep -q "versionCode=$VERSION_CODE " shots/paket.txt || fail "$want, versionCode=$VERSION_CODE"
+echo "ok: $want, versionCode=$VERSION_CODE"
+adb shell am start -W -n $PKG/.MainActivity
+see "Was ist gerade da?"; shot 1-start
+tap "Ich spüre gerade nichts"; tap "Fertig"; see "Sehr hoch angespannt"
+adb shell input keyevent BACK; see "Was ist gerade da?"
+tap "Fertig"; see "Sehr hoch angespannt"; shot 2-ergebnis
 adb shell cmd statusbar add-tile $PKG/.StartTile; sleep 3
 adb shell cmd statusbar click-tile $PKG/.StartTile
-see "Was macht dein Körper?"; shot 3-kachel
+see "Was ist gerade da?"; shot 3-kachel
 
 # Rückblick einschalten
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
-tap "Er ist locker"; tap "Ja, problemlos"; tap "Sie sind ruhig"; tap "Wie immer"
-tap "Einrichten"; see "Denk an drei Momente"
+tap "Nichts davon, ich bin ruhig"; tap "Fertig"
+tap "Einrichten"; tap "Momente und Anruf"; see "Denk an drei Momente"
 tap "Rückblick per Mitteilung"; tap "Speichern"
-tap "Unruhig oder verspannt"; tap "Ja, aber ungern"; tap "Sie kreisen"; tap "Knapp"
+tap "Schwitzen"; tap "Weiter"; tap "Weiter"; tap "Gedanken kreisen"; tap "Fertig, das reicht"
 # Kein fremder Screen schiebt sich über das Ergebnis.
-see "Deine Antworten passen gut zusammen."; sleep 3; see "Deine Antworten passen gut zusammen."; shot 4-mittel
+see "Am meisten zählt: Schwitzen."; sleep 3; see "Am meisten zählt: Schwitzen."; shot 4-mittel
 # Zwei Tage vorstellen, Mitteilung antippen
 adb shell input keyevent HOME
 adb root; adb wait-for-device; sleep 3
@@ -61,7 +83,23 @@ adb shell settings put global auto_time 0
 adb shell "date -u @$(( $(adb shell date +%s | tr -d '\r') + 172800 ))"
 adb shell am broadcast -a android.intent.action.TIME_SET >/dev/null || true
 for _ in $(seq 1 30); do if adb shell dumpsys notification --noredact | grep -q "Kurzer R"; then echo "ok: Mitteilung"; break; fi; sleep 3; done
-adb shell cmd statusbar expand-notifications; sleep 2; shot 5-mitteilung
-tap "Kurzer Rückblick"
+# Nicht über tap: Beim Scrollen würde die Leiste zugehen.
+for _ in $(seq 1 10); do
+  adb shell cmd statusbar expand-notifications; sleep 3
+  at=$(middle "Kurzer Rückblick")
+  if [ -n "$at" ]; then shot 5-mitteilung; echo "tippe: Kurzer Rückblick ($at)"; adb shell input tap $at; break; fi
+  adb shell cmd statusbar collapse; sleep 2
+done
 see "Passt das im Rückblick?"; shot 6-rueckblick
-tap "Passt"; tap "Gedanken"; see "Danke, das war alles."
+tap "Passt"; tap "Schwitzen"; see "Danke, das war alles."
+
+# Eigene Zeichen einrichten, auch mit der Zurück-Geste
+tap "Neu einschätzen"; tap "Einrichten"; tap "Meine Zeichen"; see "Die App fragt dich im Moment nicht nach einer Zahl."
+tap "Los geht’s"; see "Im Körper"
+adb shell input keyevent BACK; see "Die App fragt dich im Moment nicht nach einer Zahl."; shot 7-einrichten
+tap "Später"; see "Momente und Anruf"
+
+# Die Content-Security-Policy darf nichts blockieren, was die App braucht.
+adb logcat -d > shots/logcat.txt
+if grep -iE "content security policy|refused to" shots/logcat.txt | grep -iE "chromium|capacitor"; then fail "Keine Verstöße gegen die Content-Security-Policy"; fi
+echo "ok: Content-Security-Policy"

@@ -36,7 +36,7 @@ describe('Uhrzeit', () => {
 
 describe('Merken', () => {
   it('speichert nichts, solange der Rückblick aus ist', () => {
-    expect(record(MID, [5, 5, 5, 5], NOW)).toBeNull();
+    expect(record(MID, ['g-kreisen'], NOW)).toBeNull();
     expect(loadAssessments()).toEqual([]);
     expect(reminder.plan).not.toHaveBeenCalled();
   });
@@ -47,7 +47,7 @@ describe('Merken', () => {
   });
   it('plant, korrigiert und vergisst', async () => {
     await setReview(true);
-    const id = record(MID, [5, 5, 5, 5], NOW)!;
+    const id = record(MID, ['g-kreisen'], NOW)!;
     expect(reminder.plan).toHaveBeenLastCalledWith(new Date(2026, 11, 18, 17, 40));
     correct(id, { low: 6, high: 7 });
     expect(loadAssessments()).toMatchObject([{ at: NOW, low: 6, high: 7 }]);
@@ -55,26 +55,34 @@ describe('Merken', () => {
     expect(loadAssessments()).toEqual([]);
     expect(reminder.cancel).toHaveBeenCalled();
   });
+  it('fragt nach einer Korrektur unter dem Ergebnis nicht noch einmal', async () => {
+    await setReview(true);
+    const id = record(MID, ['g-kreisen'], NOW)!;
+    expect(candidate(loadAssessments())).not.toBeNull();
+    correct(id, { low: 6, high: 8 });
+    expect(loadAssessments()).toMatchObject([{ corrected: true }]);
+    expect(candidate(loadAssessments())).toBeNull();
+  });
   it('fragt nach sehr hoher Anspannung nicht', async () => {
     await setReview(true);
-    record(MID, [5, 5, 5, 5], NOW);
+    record(MID, ['g-kreisen'], NOW);
     vi.clearAllMocks();
-    record({ low: 9, high: 10 }, [9.5, 9.5], NOW + 1000);
+    record({ low: 9, high: 10 }, ['k-kaum'], NOW + 1000);
     expect(reminder.plan).not.toHaveBeenCalled();
     expect(reminder.cancel).toHaveBeenCalled();
     expect(candidate(loadAssessments())).toBeNull();
   });
   it('fragt nur einmal', async () => {
     await setReview(true);
-    const id = record(MID, [5, 5, 5, 5], NOW)!;
+    const id = record(MID, ['g-kreisen'], NOW)!;
     answerReview(id, { fit: 'passt' });
-    answerReview(id, { lens: 'gedanken' });
-    expect(loadAssessments()).toMatchObject([{ fit: 'passt', lens: 'gedanken' }]);
+    answerReview(id, { sign: 'g-kreisen' });
+    expect(loadAssessments()).toMatchObject([{ fit: 'passt', sign: 'g-kreisen' }]);
     expect(candidate(loadAssessments())).toBeNull();
   });
   it('verschwindet mit „Alles löschen“', async () => {
     await setReview(true);
-    record(MID, [5, 5, 5, 5], NOW);
+    record(MID, ['g-kreisen'], NOW);
     deleteAll();
     expect(loadAssessments()).toEqual([]);
     expect(reviewEnabled()).toBe(false);
@@ -82,6 +90,6 @@ describe('Merken', () => {
   it('ist im Browser nicht verfügbar', async () => {
     useReminder(null);
     expect(await setReview(true)).toBe(false);
-    expect(record(MID, [5], NOW)).toBeNull();
+    expect(record(MID, ['g-kreisen'], NOW)).toBeNull();
   });
 });

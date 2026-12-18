@@ -5,4 +5,3 @@ dist
 deploy/compose.yaml
 *.md
 android
-capacitor.config.ts

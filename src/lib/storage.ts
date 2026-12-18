@@ -5,8 +5,9 @@ const PREFIX = 'tensioncurve.';
 export interface Backend {
   keys(): string[];
   get(key: string): string | null;
-  set(key: string, value: string): void;
-  remove(key: string): void;
+  /** Darf im Hintergrund weiterschreiben. Das Versprechen scheitert, wenn das Schreiben scheitert. */
+  set(key: string, value: string): void | Promise<void>;
+  remove(key: string): void | Promise<void>;
 }
 
 let backend: Backend = {
@@ -16,8 +17,47 @@ let backend: Backend = {
   remove: (key) => localStorage.removeItem(key),
 };
 
+let readable = true;
+/** `false`, wenn der Speicher der App nicht gelesen werden konnte. Dann ist unbekannt, was gespeichert ist. */
+export const storageReadable = (): boolean => readable;
+
 export function useBackend(b: Backend): void {
   backend = b;
+  readable = true;
+}
+
+/**
+ * Für die App, solange ihr Speicher nicht gelesen ist. Einschätzen geht weiter, Speichern meldet einen Fehler.
+ * So landet nie unbemerkt etwas in localStorage, wo es beim nächsten Start niemand sucht.
+ */
+export function useNoBackend(): void {
+  const refuse = () => {
+    throw new Error('Speicher nicht verfügbar');
+  };
+  backend = { keys: refuse, get: () => null, set: refuse, remove: refuse };
+  readable = false;
+}
+
+let collecting: Promise<void>[] | null = null;
+function write(result: void | Promise<void>): void {
+  if (!result) return;
+  if (collecting) collecting.push(result);
+  // Außerhalb von confirmed() wartet niemand darauf, etwa beim Merken einer Einschätzung.
+  else result.catch(() => {});
+}
+
+/** Wartet, bis alles wirklich geschrieben oder gelöscht ist. Für alles, was die App danach bestätigt. */
+export async function confirmed(job: () => boolean): Promise<boolean> {
+  const writes: Promise<void>[] = [];
+  collecting = writes;
+  let ok: boolean;
+  try {
+    ok = job();
+  } finally {
+    collecting = null;
+  }
+  const results = await Promise.allSettled(writes);
+  return ok && results.every((r) => r.status === 'fulfilled');
 }
 
 /** Liest Textfelder. Fehlt etwas oder ist es beschädigt, bleibt der Vorgabewert stehen. */
@@ -40,8 +80,8 @@ export function loadFields<T extends Record<string, string>>(name: string, fallb
 /** Leere Einträge werden gelöscht statt gespeichert. */
 export function saveFields(name: string, fields: Record<string, string>): boolean {
   try {
-    if (Object.values(fields).some((v) => v.trim() !== '')) backend.set(PREFIX + name, JSON.stringify(fields));
-    else backend.remove(PREFIX + name);
+    if (Object.values(fields).some((v) => v.trim() !== '')) write(backend.set(PREFIX + name, JSON.stringify(fields)));
+    else write(backend.remove(PREFIX + name));
     return true;
   } catch {
     return false;
@@ -58,7 +98,7 @@ export function loadJson(name: string): unknown {
 
 export function saveJson(name: string, value: unknown): boolean {
   try {
-    backend.set(PREFIX + name, JSON.stringify(value));
+    write(backend.set(PREFIX + name, JSON.stringify(value)));
     return true;
   } catch {
     return false;
@@ -67,7 +107,7 @@ export function saveJson(name: string, value: unknown): boolean {
 
 export function removeEntry(name: string): boolean {
   try {
-    backend.remove(PREFIX + name);
+    write(backend.remove(PREFIX + name));
     return true;
   } catch {
     return false;
@@ -76,7 +116,7 @@ export function removeEntry(name: string): boolean {
 
 export function deleteAll(): boolean {
   try {
-    for (const key of backend.keys()) if (key.startsWith(PREFIX)) backend.remove(key);
+    for (const key of backend.keys()) if (key.startsWith(PREFIX)) write(backend.remove(key));
     return true;
   } catch {
     return false;

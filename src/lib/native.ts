@@ -6,24 +6,50 @@ import { useReminder } from './review';
 import { signals } from './signals';
 import { useBackend } from './storage';
 
-/** Liest den App-Speicher einmal ein. Danach arbeitet die Oberfläche ohne Warten. */
-async function useAppStorage() {
+/** So lange darf ein Schritt den Start höchstens aufhalten. */
+const PATIENCE = 3000;
+
+function inTime<T>(job: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Keine Antwort vom Gerät')), PATIENCE);
+  });
+  return Promise.race([job, late]).finally(() => clearTimeout(timer));
+}
+
+async function readAll(): Promise<Map<string, string>> {
   const { keys } = await Preferences.keys();
-  const cache = new Map<string, string>();
+  const entries = new Map<string, string>();
   for (const key of keys) {
     const { value } = await Preferences.get({ key });
-    if (value !== null) cache.set(key, value);
+    if (value !== null) entries.set(key, value);
   }
+  return entries;
+}
+
+/** Liest den App-Speicher einmal ein. Danach arbeitet die Oberfläche ohne Warten. */
+async function useAppStorage() {
+  const cache = await inTime(readAll());
+  /** Scheitert das Schreiben, gilt wieder der alte Stand. Sonst sähe Ungelöschtes gelöscht aus. */
+  const undo = (key: string, before: string | undefined, now: string | undefined) => (error: unknown) => {
+    if (cache.get(key) === now) {
+      if (before === undefined) cache.delete(key);
+      else cache.set(key, before);
+    }
+    throw error;
+  };
   useBackend({
     keys: () => [...cache.keys()],
     get: (key) => cache.get(key) ?? null,
     set(key, value) {
+      const before = cache.get(key);
       cache.set(key, value);
-      void Preferences.set({ key, value });
+      return Preferences.set({ key, value }).catch(undo(key, before, value));
     },
     remove(key) {
+      const before = cache.get(key);
       cache.delete(key);
-      void Preferences.remove({ key });
+      return Preferences.remove({ key }).catch(undo(key, before, undefined));
     },
   });
 }
@@ -72,13 +98,25 @@ async function useNotifications() {
   });
 }
 
-export async function prepare() {
-  await useAppStorage();
-  await useNotifications();
+async function useBackGesture() {
   await App.addListener('backButton', () => {
     if (!signals.back()) void App.minimizeApp();
   });
+}
+
+async function useTile() {
   await App.addListener('appUrlOpen', ({ url }) => {
     if (url === 'tensioncurve://start') signals.start();
   });
+}
+
+/** Jeder Schritt für sich: Fällt einer aus, gehen die anderen trotzdem. */
+export async function prepare(): Promise<void> {
+  const steps = { Zurück: useBackGesture, Kachel: useTile, Speicher: useAppStorage, Mitteilungen: useNotifications };
+  await Promise.all(
+    Object.entries(steps).map(([name, step]) =>
+      // useAppStorage achtet selbst auf die Zeit, damit ein später Erfolg nichts mehr umstellt.
+      inTime(step()).catch((error) => console.error(`${name} nicht verfügbar`, error)),
+    ),
+  );
 }

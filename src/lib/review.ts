@@ -1,6 +1,6 @@
 /** Rückblick am nächsten Tag (Issue #14). Nur in der Android-App, weil Mitteilungen sonst einen Server bräuchten. */
-import { isVeryHigh, type Answer, type LensId, type Range } from './level';
-import { loadJson, removeEntry, saveJson } from './storage';
+import { isVeryHigh, type Range } from './level';
+import { confirmed, loadJson, removeEntry, saveJson } from './storage';
 
 export type Fit = 'mehr' | 'passt' | 'weniger' | 'unklar';
 
@@ -9,10 +9,13 @@ export interface Assessment {
   at: number;
   low: number;
   high: number;
-  answers: Answer[];
+  /** Kennungen der angetippten Zeichen, das stärkste zuerst. */
+  signs: string[];
+  /** Der Nutzer hat das Level unter dem Ergebnis selbst gewählt. Dann wird nicht noch einmal gefragt. */
+  corrected?: boolean;
   fit?: Fit;
   /** Was am ehesten verraten hat. */
-  lens?: LensId | 'unklar';
+  sign?: string | 'unklar';
 }
 
 /** Mitteilungen des Geräts. Im Browser nicht gesetzt, dann gibt es keinen Rückblick. */
@@ -36,7 +39,7 @@ export const reviewEnabled = (): boolean => reviewAvailable() && loadJson(SWITCH
 function isAssessment(x: unknown): x is Assessment {
   if (!x || typeof x !== 'object') return false;
   const a = x as Record<string, unknown>;
-  return typeof a.at === 'number' && typeof a.low === 'number' && typeof a.high === 'number' && Array.isArray(a.answers);
+  return typeof a.at === 'number' && typeof a.low === 'number' && typeof a.high === 'number' && Array.isArray(a.signs);
 }
 
 export function loadAssessments(): Assessment[] {
@@ -61,7 +64,7 @@ export function reminderTime(at: number): Date {
  */
 export function candidate(list: readonly Assessment[]): Assessment | null {
   const last = list.at(-1);
-  return last && last.fit === undefined && !isVeryHigh(last) ? last : null;
+  return last && last.fit === undefined && !last.corrected && !isVeryHigh(last) ? last : null;
 }
 
 function plan(list: readonly Assessment[]): void {
@@ -71,17 +74,17 @@ function plan(list: readonly Assessment[]): void {
 }
 
 /** Merkt sich ein Ergebnis. Gibt die Kennung zurück, oder `null`, wenn der Rückblick aus ist. */
-export function record(range: Range, answers: Answer[], now = Date.now()): number | null {
+export function record(range: Range, signs: string[], now = Date.now()): number | null {
   if (!reviewEnabled()) return null;
-  const list = [...loadAssessments(), { at: now, low: range.low, high: range.high, answers }];
+  const list = [...loadAssessments(), { at: now, low: range.low, high: range.high, signs }];
   store(list);
   plan(list);
   return now;
 }
 
-/** „Eher weniger“ und „Eher mehr“ ändern die gemerkte Einschätzung. */
+/** Das gewählte Level ersetzt die gemerkte Einschätzung. */
 export function correct(at: number, range: Range): void {
-  const list = loadAssessments().map((a) => (a.at === at ? { ...a, low: range.low, high: range.high } : a));
+  const list = loadAssessments().map((a) => (a.at === at ? { ...a, low: range.low, high: range.high, corrected: true } : a));
   store(list);
   plan(list);
 }
@@ -93,7 +96,7 @@ export function forget(at: number): void {
   plan(list);
 }
 
-export function answerReview(at: number, change: Pick<Assessment, 'fit' | 'lens'>): void {
+export function answerReview(at: number, change: Pick<Assessment, 'fit' | 'sign'>): void {
   store(loadAssessments().map((a) => (a.at === at ? { ...a, ...change } : a)));
   void reminder?.cancel().catch(() => {});
 }
@@ -103,10 +106,10 @@ export async function setReview(on: boolean): Promise<boolean> {
   if (!reminder) return !on;
   if (on) {
     if (!(await reminder.allow())) return false;
-    return saveJson(SWITCH, true);
+    return confirmed(() => saveJson(SWITCH, true));
   }
   await reminder.cancel();
-  return removeEntry(SWITCH);
+  return confirmed(() => removeEntry(SWITCH));
 }
 
 export const cancelReminder = async (): Promise<void> => void (await reminder?.cancel().catch(() => {}));
