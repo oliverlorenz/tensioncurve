@@ -13,7 +13,8 @@
     "audit": "audit-ci --config audit-ci.jsonc",
     "lint": "eslint .",
     "lint:prettier": "prettier --check .",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "lint:knip": "knip"
   },
   "devDependencies": {
     "@capacitor/cli": "^9.2.0",
@@ -27,6 +28,7 @@
     "eslint-plugin-no-only-tests": "^3.4.0",
     "eslint-plugin-svelte": "^3.24.1",
     "globals": "^17.15.0",
+    "knip": "^6.56.2",
     "prettier": "^3.10.3",
     "prettier-plugin-svelte": "^4.2.0",
     "svelte": "^5.61.1",

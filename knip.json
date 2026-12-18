@@ -1,0 +1,6 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": ["src/main.ts", "src/sw.template.js"],
+  "project": ["src/**/*.{ts,js,svelte}", "*.ts"],
+  "ignoreDependencies": ["@fontsource/atkinson-hyperlegible"]
+}
