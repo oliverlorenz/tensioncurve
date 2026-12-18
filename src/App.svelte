@@ -1,14 +1,13 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { answer, answerComparison, start, swap, type Selection, type Step } from './lib/flow';
-  import { around, isVeryHigh, label, LEVELS, middle, word } from './lib/level';
+  import { answer, answerComparison, type Selection, type Step } from './lib/flow';
+  import { isVeryHigh, label, LEVELS, word } from './lib/level';
   import { loadMoments, MAX_LENGTH, MOMENTS, saveMoments } from './lib/moments';
   import {
     basicIds,
     byGroup,
     countUse,
     isSetUp,
-    LEARN_STEP,
     learn,
     listed,
     loadMine,
@@ -31,10 +30,7 @@
     answerReview,
     cancelReminder,
     candidate,
-    correct,
-    forget,
     loadAssessments,
-    record,
     reviewAvailable,
     reviewEnabled,
     setReview,
@@ -42,6 +38,15 @@
     type Assessment,
     type Fit,
   } from './lib/review';
+  import {
+    back as backStep,
+    begin,
+    go as goStep,
+    refine as refineStep,
+    setLevel as setLevelStep,
+    type Change,
+    type Session,
+  } from './lib/session';
   import { handle } from './lib/signals';
   import { onUpdate } from './lib/update';
 
@@ -57,13 +62,10 @@
   /** Welche Seite der Auswahl offen ist: eine pro Gruppe. */
   let pickPage = $state(0);
   let calm = $state(false);
-  let step = $state.raw<Step>(start());
-  let history = $state.raw<Step[]>([]);
+  let session = $state.raw<Session>(begin());
+  const step = $derived(session.step);
+  const history = $derived(session.history);
   let view = $state<'flow' | 'menu' | 'setup' | 'signs' | 'data' | 'review'>('flow');
-  /** Kennung der gemerkten Einschätzung, solange ihr Ergebnis zu sehen ist. */
-  let recorded: number | null = null;
-  /** Stand vor der Korrektur unter dem Ergebnis und die ursprüngliche Mitte. */
-  let fix: { before: Mine; mid: number } | null = null;
   let wantsReview = $state(reviewEnabled());
   let review = $state.raw<{ of: Assessment; part: 'passt' | 'verraten' | 'danke'; direction: -1 | 0 | 1; signs: Listed[] } | null>(null);
 
@@ -99,75 +101,36 @@
       window.scrollTo(0, 0);
     });
   }
+  function apply(change: Change) {
+    session = change.session;
+    mine = change.mine;
+  }
   function go(next: Step) {
-    history = [...history, step];
-    step = next;
-    fix = null;
-    if (next.kind === 'result')
-      recorded = record(
-        next.range,
-        next.signs.map((s) => s.id),
-      );
+    session = goStep(session, next);
     focusHeading();
   }
   function back() {
-    const previous = history.at(-1);
-    if (!previous) return;
-    if (recorded !== null) forget(recorded);
-    recorded = null;
-    if (fix) {
-      mine = fix.before;
-      saveMine(mine);
-      fix = null;
-    }
-    history = history.slice(0, -1);
-    step = previous;
+    const change = backStep(session, mine);
+    if (!change) return;
+    apply(change);
     focusHeading();
   }
   function restart() {
-    recorded = null;
-    fix = null;
+    session = begin();
     review = null;
-    history = [];
-    step = start();
     selected = [];
     calm = false;
     pickPage = 0;
     view = 'flow';
     focusHeading();
   }
-  /** „Statt Schwitzen eher Kalter Schweiß“: tauscht das stärkste Zeichen und rechnet neu. Eine Korrektur über die Level-Liste entfällt. */
   function refine(to: Listed) {
-    if (step.kind !== 'result' || !step.signs[0]) return;
-    if (fix) {
-      mine = fix.before;
-      saveMine(mine);
-      fix = null;
-    }
-    if (recorded !== null) forget(recorded);
-    const next = swap(step, step.signs[0].id, to.id, [...listed(mine), to]);
-    step = next;
-    recorded =
-      next.kind === 'result'
-        ? record(
-            next.range,
-            next.signs.map((s) => s.id),
-          )
-        : null;
+    apply(refineStep(session, mine, to));
     focusHeading();
   }
   function setLevel(level: number) {
-    if (step.kind !== 'result') return;
-    fix ??= { before: mine, mid: middle(step.range) };
-    const diff = level - fix.mid;
-    const ids = step.signs.slice(0, 3).map((s) => s.id);
-    const strength = Math.min(1.2, Math.max(LEARN_STEP, Math.abs(diff) * LEARN_STEP));
-    mine = Math.abs(diff) < 0.5 ? fix.before : learn(fix.before, ids, diff > 0 ? 1 : -1, strength);
-    saveMine(mine);
-    const range = around(level);
-    step = { ...step, range };
-    if (recorded !== null) correct(recorded, range);
-    if (isVeryHigh(range)) focusHeading();
+    apply(setLevelStep(session, mine, level));
+    if (step.kind === 'result' && isVeryHigh(step.range)) focusHeading();
   }
   function openMenu() {
     view = 'menu';

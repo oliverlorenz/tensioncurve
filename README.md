@@ -32,6 +32,7 @@ npm run preview  # gebaute App ansehen, mit Offline-Speicher
 | `src/lib/storage.ts`, `stored.ts` | Speicher auf dem Gerät, Übersicht und „Alles löschen“ |
 | `src/lib/review.ts` | Rückblick am nächsten Tag, nur Android |
 | `src/lib/flow.ts` | Reihenfolge der Schritte: Zeichen wählen, Gegenprobe, Ergebnis |
+| `src/lib/session.ts` | Verlauf einer Einschätzung: Zurück, Austausch, Korrektur und Lernen |
 | `src/App.svelte` | Oberfläche |
 | `src/lib/native.ts`, `signals.ts` | Anbindung an die Android-App |
 | `src/sw.template.js` | Offline-Speicher |
