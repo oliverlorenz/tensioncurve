@@ -10,7 +10,7 @@ Das Konzept steht in den [Issues](https://github.com/oliverlorenz/tensioncurve/i
 
 ## Entwickeln
 
-Voraussetzung: Node 24 oder neuer.
+Voraussetzung: Node 24 oder neuer. Gebaut und getestet wird mit der Version aus `.nvmrc`, der aktuellen LTS. Ein monatlicher Lauf meldet, wenn sie veraltet ist.
 
 ```bash
 npm install
