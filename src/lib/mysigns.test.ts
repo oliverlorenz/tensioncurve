@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { basicIds, byGroup, counts, emptyMine, isSetUp, LEARN_LIMIT, LEARN_STEP, learn, listed, loadMine, MIN_SIGNS, saveMine, similar, type Mine } from './mysigns';
+import { basicIds, byGroup, counts, emptyMine, isSetUp, LEARN_LIMIT, LEARN_STEP, learn, listed, loadMine, MIN_SIGNS, saveMine, similar, USED_MAX, countUse, type Mine } from './mysigns';
 import { deleteAll, useBackend } from './storage';
 import { EXTREME, SIGNS } from './signs';
 
@@ -37,6 +37,42 @@ describe('Liste', () => {
     expect(weight(set(['k-herz-rast']), 'k-herz-rast')).toBe(7.5);
     expect(weight(set(['k-herz-rast'], { timing: { 'k-herz-rast': 'frueh' } }), 'k-herz-rast')).toBe(3.5);
     expect(weight(set(['k-herz-rast'], { timing: { 'k-herz-rast': 'spaet' } }), 'k-herz-rast')).toBe(8.5);
+  });
+});
+
+describe('Häufigkeit', () => {
+  const ids = ['k-schwitzen', 'k-herz-rast', 'k-zittern', 'g-kreisen'];
+  it('zählt jedes gewählte Zeichen einmal pro Auswahl', () => {
+    const m = countUse(countUse(set(ids), ['k-schwitzen', 'k-schwitzen', 'g-kreisen']), ['k-schwitzen']);
+    expect(m.used).toEqual({ 'k-schwitzen': 2, 'g-kreisen': 1 });
+  });
+  it('stellt die häufigsten einer Gruppe nach vorn und lässt gleich häufige in der alten Reihenfolge', () => {
+    const plain = byGroup(listed(set(ids)))[0]!.items.map((l) => l.id);
+    const m = countUse(countUse(set(ids), ['k-zittern']), ['k-zittern', 'k-herz-rast']);
+    const sorted = byGroup(listed(m))[0]!.items.map((l) => l.id);
+    expect(sorted.slice(0, 2)).toEqual(['k-zittern', 'k-herz-rast']);
+    expect(sorted.slice(2)).toEqual(plain.filter((id) => !sorted.slice(0, 2).includes(id)));
+  });
+  it('ändert nicht, in welcher Gruppe ein Zeichen steht', () => {
+    const m = countUse(set(ids), ['g-kreisen']);
+    expect(byGroup(listed(m)).map((g) => g.group.id)).toEqual(byGroup(listed(set(ids))).map((g) => g.group.id));
+  });
+  it('wird gespeichert und gelesen, auch ohne Einrichtung', () => {
+    expect(saveMine(countUse(emptyMine(), ['k-schwitzen']))).toBe(true);
+    expect(loadMine().used).toEqual({ 'k-schwitzen': 1 });
+  });
+  it('bleibt beim Speichern der Einrichtung erhalten', () => {
+    saveMine({ ...countUse(emptyMine(), ['k-schwitzen']), known: ['k-schwitzen', 'g-kreisen'] });
+    expect(loadMine().used).toEqual({ 'k-schwitzen': 1 });
+  });
+  it('wirft unbrauchbare Zahlen weg und deckelt', () => {
+    store.set('tensioncurve.signs', JSON.stringify({ known: null, own: [], timing: {}, learned: {}, used: { 'k-schwitzen': 99999, 'gibt-es-nicht': 3, 'g-kreisen': -1, 'k-zittern': 1.5, 'k-herz-rast': 'viel' } }));
+    expect(loadMine().used).toEqual({ 'k-schwitzen': USED_MAX });
+  });
+  it('wird mit „Alles löschen“ entfernt', () => {
+    saveMine(countUse(emptyMine(), ['k-schwitzen']));
+    deleteAll();
+    expect(loadMine().used).toEqual({});
   });
 });
 
@@ -146,6 +182,7 @@ describe('Speicher', () => {
       own: [{ id: 'own-1', text: 'ok', group: 'drang', timing: 'frueh' }],
       timing: { 'k-schwitzen': 'spaet' },
       learned: { 'k-schwitzen': LEARN_LIMIT, 'own-1': -0.4 },
+      used: {},
     });
   });
   it('geht beim Löschen aller Daten mit', () => {

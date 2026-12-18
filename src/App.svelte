@@ -4,7 +4,7 @@
   import { around, isVeryHigh, label, LEVELS, middle, word } from './lib/level';
   import { loadMoments, MAX_LENGTH, MOMENTS, saveMoments } from './lib/moments';
   import {
-    basicIds, byGroup, isSetUp, LEARN_STEP, learn, listed, loadMine, MIN_SIGNS, OWN_MAX_COUNT, OWN_MAX_LENGTH, saveMine, similar, TIMINGS,
+    basicIds, byGroup, countUse, isSetUp, LEARN_STEP, learn, listed, loadMine, MIN_SIGNS, OWN_MAX_COUNT, OWN_MAX_LENGTH, saveMine, similar, TIMINGS,
     type Listed, type Mine, type Timing,
   } from './lib/mysigns';
   import { CALM_TEXT, GROUPS, NOTHING, SIGNS, type GroupId } from './lib/signs';
@@ -39,7 +39,7 @@
   // Einrichtung der Zeichen: Seite 0 erklärt, 1 bis 4 je eine Gruppe, 5 eigene Zeichen, 6 grobe Einordnung.
   type Draft = Omit<Mine, 'known'> & { known: string[] };
   const LAST_PAGE = GROUPS.length + 2;
-  let draft = $state<Draft>({ known: [], own: [], timing: {}, learned: {} });
+  let draft = $state<Draft>({ known: [], own: [], timing: {}, learned: {}, used: {} });
   let page = $state(0);
   let ownText = $state('');
   let ownGroup = $state<GroupId>('koerper');
@@ -159,7 +159,7 @@
     return ids.flatMap((id) => {
       const s = byId.get(id);
       if (s) return [s];
-      return id === NOTHING.id ? [{ id, text: NOTHING.text, group: NOTHING.group, weight: NOTHING.weight, base: NOTHING.weight, own: false }] : [];
+      return id === NOTHING.id ? [{ id, text: NOTHING.text, group: NOTHING.group, weight: NOTHING.weight, base: NOTHING.weight, own: false, uses: 0 }] : [];
     });
   }
   function openReview() {
@@ -201,12 +201,18 @@
     if (calm) selected = [];
   }
   const choose = (selection: Selection) => go(answer(step, selection, list, moments));
-  const finish = () => choose(calm ? { kind: 'calm' } : { kind: 'signs', ids: selected });
+  const finish = () => {
+    if (!calm && selected.length) {
+      mine = countUse(mine, selected);
+      saveMine(mine);
+    }
+    choose(calm ? { kind: 'calm' } : { kind: 'signs', ids: selected });
+  };
 
   // Einrichtung der Zeichen
   function openSigns() {
     const m = loadMine();
-    draft = { known: m.known ?? basicIds(), own: m.own, timing: m.timing, learned: m.learned };
+    draft = { known: m.known ?? basicIds(), own: m.own, timing: m.timing, learned: m.learned, used: m.used };
     page = 0;
     ownText = '';
     problem = '';
