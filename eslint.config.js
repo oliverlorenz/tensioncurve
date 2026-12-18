@@ -8,7 +8,20 @@ import globals from 'globals';
 import ts from 'typescript-eslint';
 
 export default ts.config(
-  { ignores: ['dist/', 'android/', 'coverage/', 'node_modules/', 'public/', 'src/sw.template.js', 'eslint.config.js', 'svelte.config.js'] },
+  {
+    ignores: [
+      'dist/',
+      'android/',
+      'coverage/',
+      'test-results/',
+      'playwright-report/',
+      'node_modules/',
+      'public/',
+      'src/sw.template.js',
+      'eslint.config.js',
+      'svelte.config.js',
+    ],
+  },
   js.configs.recommended,
   ...ts.configs.recommendedTypeChecked,
   ...svelte.configs.recommended,

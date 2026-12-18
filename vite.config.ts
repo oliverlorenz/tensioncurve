@@ -52,6 +52,8 @@ export default defineConfig({
   build: { target: [`chrome${capacitor.android?.minWebViewVersion}`, 'firefox114', 'safari16.4'] },
   plugins: [svelte(), contentSecurityPolicy(), offline()],
   test: {
+    // e2e/ läuft mit Playwright (Issue #84).
+    include: ['src/**/*.test.ts'],
     coverage: {
       // Gemessen wird nur src/lib. App.svelte kommt dazu, wenn seine Logik dorthin umgezogen ist (Issue #67, #82).
       enabled: true,

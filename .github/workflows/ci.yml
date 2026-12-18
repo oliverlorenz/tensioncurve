@@ -179,6 +179,27 @@ jobs:
           name: bildschirmfotos
           path: shots
 
+  # Hauptwege der Web-App im Handyformat, mit Offline-Speicher (Issue #84).
+  e2e:
+    needs: [test, changes]
+    if: github.event_name == 'push' || needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run e2e
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-traces
+          path: test-results
+
   # Pull Request: Image bauen und kurz starten, nichts veröffentlichen.
   probe:
     if: github.event_name == 'pull_request' && needs.changes.outputs.app == 'true'
@@ -255,7 +276,7 @@ jobs:
   ci-result:
     name: CI result
     if: always()
-    needs: [changes, test, android, probe, image]
+    needs: [changes, test, android, e2e, probe, image]
     runs-on: ubuntu-latest
     steps:
       - name: Scheitern, wenn ein Job gescheitert ist oder abgebrochen wurde
