@@ -12,7 +12,13 @@ fail() {
 }
 # warten, bis ein Text zu sehen ist
 see() {
-  for _ in $(seq 1 20); do if dump | grep -qF "$1"; then echo "ok: $1"; return; fi; sleep 2; done
+  for _ in $(seq 1 20); do
+    d=$(dump)
+    if grep -qF "$1" <<<"$d"; then echo "ok: $1"; return; fi
+    # Der Pixel Launcher des Emulators meldet sich manchmal beim Start nicht. Das ist nicht die App.
+    if grep -qF "isn't responding" <<<"$d"; then at=$(middle "Wait"); [ -n "$at" ] && adb shell input tap $at; fi
+    sleep 2
+  done
   fail "$1"
 }
 # Mitte des Elements, wenn es ganz im Bild liegt. Elemente am Rand sind abgeschnitten und flach.
