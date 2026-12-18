@@ -564,20 +564,18 @@
     {/if}
     <div class="space"></div>
     {#if call}<a class="primary" href={call.href}>{call.label}</a>{/if}
-    {#if !veryHigh}
-      <h2>Passt das? Tippe das Level an, das es trifft.</h2>
-      <ul class="scale">
-        {#each LEVELS as l (l.level)}
-          {@const inside = l.level >= step.range.low && l.level <= step.range.high}
-          <li>
-            <button class="level" class:inside aria-pressed={inside} onclick={() => setLevel(l.level)}>
-              <strong>{l.level}</strong><span>{l.text}</span>
-            </button>
-          </li>
-        {/each}
-      </ul>
-      <p class="muted small">Die App lernt daraus, welche Zeichen bei dir wie stark sind.</p>
-    {/if}
+    <h2>{veryHigh ? 'Stimmt das nicht? Tippe das Level an, das es trifft.' : 'Passt das? Tippe das Level an, das es trifft.'}</h2>
+    <ul class="scale">
+      {#each LEVELS as l (l.level)}
+        {@const inside = l.level >= step.range.low && l.level <= step.range.high}
+        <li>
+          <button class="level" class:inside aria-pressed={inside} onclick={() => setLevel(l.level)}>
+            <strong>{l.level}</strong><span>{l.text}</span>
+          </button>
+        </li>
+      {/each}
+    </ul>
+    <p class="muted small">Die App lernt daraus, welche Zeichen bei dir wie stark sind.</p>
     <div class="row">
       <button class="quiet" onclick={back}>Zurück</button>
       <button class="quiet" onclick={restart}>Neu einschätzen</button>
