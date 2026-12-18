@@ -50,6 +50,8 @@ Danach `android/` in Android Studio öffnen. Ohne Android Studio: GitHub baut be
 
 Signiert wird sie mit dem eigenen Schlüssel aus den Secrets `ANDROID_KEYSTORE` (Datei, base64) und `ANDROID_KEYSTORE_PASSWORD`, Alias `tensioncurve`. Fehlen die Secrets, nimmt GitHub einen Testschlüssel und warnt. Solche Apps lassen sich nicht über eine mit dem eigenen Schlüssel installieren und umgekehrt.
 
+Abhängigkeiten hält Dependabot aktuell. Capacitor-Majors brauchen zusätzlich `npx cap migrate` und werden nie ohne grünen Emulator-Test gemergt.
+
 Die App hat keine Berechtigung für das Internet und kann deshalb nichts senden. Einträge werden nicht in die Cloud gesichert. Ab Android 12 ziehen sie beim direkten Handywechsel mit um.
 
 ## Ausliefern
