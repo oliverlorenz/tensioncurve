@@ -43,6 +43,7 @@
     type Fit,
   } from './lib/review';
   import { handle } from './lib/signals';
+  import { onUpdate } from './lib/update';
 
   let moments = $state(loadMoments());
   let person = $state(loadPerson());
@@ -80,6 +81,9 @@
   let phoneField = $state<HTMLInputElement>();
   let keepButton = $state<HTMLButtonElement>();
   let heading = $state<HTMLElement>();
+  /** Lädt die neue Version, sobald eine bereitliegt (Issue #88). */
+  let update = $state<(() => void) | null>(null);
+  onUpdate((apply) => (update = apply));
 
   // Screenreader lesen nach jedem Wechsel die neue Überschrift.
   /** Nach dem Zeichnen, damit die neue Überschrift schon da ist. */
@@ -622,6 +626,10 @@
         <button class="chip" aria-pressed={selected.includes(NOTHING.id)} onclick={() => toggle(NOTHING.id)}>{NOTHING.text}</button>
         <button class="chip" aria-pressed={calm} onclick={toggleCalm}>{CALM_TEXT}</button>
       </div>
+      <!-- Nur vor der ersten Auswahl, damit kein Neuladen eine Einschätzung unterbricht (Issue #88). -->
+      {#if update && history.length === 0 && selected.length === 0 && !calm}
+        <button class="quiet" onclick={update}>Neue Version da · neu laden</button>
+      {/if}
     {/if}
     {#if g}
       <p class="muted">{g.group.intro}</p>
