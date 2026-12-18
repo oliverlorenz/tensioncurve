@@ -71,7 +71,7 @@ Die App hat keine Berechtigung für das Internet und kann deshalb nichts senden.
 
 `main` ist durch ein Ruleset geschützt: nur über PRs und nur, wenn der Check „CI result“ grün ist. Angelegt wird es einmalig mit `scripts/setup-ruleset.sh`.
 
-Jede Änderung auf `main` baut das Image `ghcr.io/oliverlorenz/tensioncurve:latest` für amd64 und arm64.
+Jede Änderung auf `main` baut das Image `ghcr.io/oliverlorenz/tensioncurve:latest` für amd64 und arm64, dazu einen Tag mit der Version aus `package.json`, mit SBOM und Herkunftsnachweis. Veröffentlicht wird es erst, wenn der Container startet und Trivy keine hohen Lücken findet.
 
 Auf dem Server:
 
