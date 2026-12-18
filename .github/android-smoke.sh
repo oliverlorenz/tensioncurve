@@ -114,3 +114,12 @@ tap "Später"; see "Momente und Anruf"
 adb logcat -d > shots/logcat.txt
 if grep -iE "content security policy|refused to" shots/logcat.txt | grep -iE "chromium|capacitor"; then fail "Keine Verstöße gegen die Content-Security-Policy"; fi
 echo "ok: Content-Security-Policy"
+
+# Mit 200 % Schrift bleiben Start und Ergebnis bedienbar (Issue #87).
+# Zuletzt, weil danach jeder Tipp anders liegt. tap scrollt, bis der Knopf ganz im Bild ist.
+adb shell settings put system font_scale 2.0
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.MainActivity
+see "Was ist gerade da?"; shot 8-schrift-start
+tap "Ich spüre gerade nichts"; tap "Fertig"; see "Sehr hoch angespannt"; shot 9-schrift-ergebnis
+adb shell settings put system font_scale 1.0
