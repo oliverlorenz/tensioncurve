@@ -8,7 +8,7 @@ export const MOMENTS = [
   { id: 'viel', level: 6, label: 'Viel, aber noch machbar' },
 ] as const;
 
-export type MomentId = (typeof MOMENTS)[number]['id'];
+type MomentId = (typeof MOMENTS)[number]['id'];
 export type Moments = Record<MomentId, string>;
 
 export interface Anchor {
@@ -18,7 +18,6 @@ export interface Anchor {
 
 export const MAX_LENGTH = 45;
 export const emptyMoments = (): Moments => ({ ruhig: '', angespannt: '', viel: '' });
-export const hasMoments = (m: Moments): boolean => Object.values(m).some((t) => t.trim() !== '');
 
 /** Das eigene Erlebnis, das der Mitte des Bereichs am nächsten liegt. */
 export function anchorFor(moments: Moments, r: Range): Anchor | null {

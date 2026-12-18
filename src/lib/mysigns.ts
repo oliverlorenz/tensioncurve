@@ -15,7 +15,7 @@ export const TIMINGS: readonly { id: Timing; label: string; weight: number }[] =
   { id: 'limit', label: 'Am Limit', weight: EXTREME },
 ];
 
-export interface OwnSign {
+interface OwnSign {
   id: string;
   text: string;
   group: GroupId;
@@ -196,7 +196,7 @@ export function saveMine(m: Mine): boolean {
 export const counts = (m: Mine): { known: number; own: number } => ({ known: (m.known ?? []).length + m.own.length, own: m.own.length });
 
 /** Ein Zeichen der Standardliste oder ein eigenes, auch wenn es nicht in der Liste des Nutzers steht. */
-export function lookup(m: Mine, id: string): Listed | undefined {
+function lookup(m: Mine, id: string): Listed | undefined {
   const own = m.own.find((o) => o.id === id);
   if (own) return listAll(m).find((l) => l.id === id);
   const s = SIGNS.find((x) => x.id === id);
