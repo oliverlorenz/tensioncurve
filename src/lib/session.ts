@@ -39,7 +39,12 @@ function unfix(s: Session, mine: Mine): Mine {
   return s.fix.before;
 }
 
-export const go = (s: Session, next: Step): Session => ({ step: next, history: [...s.history, s.step], recorded: remember(next), fix: null });
+export const go = (s: Session, next: Step): Session => ({
+  step: next,
+  history: [...s.history, s.step],
+  recorded: remember(next),
+  fix: null,
+});
 
 /** `null` auf dem ersten Schritt: Dann ist Zurück Sache der Oberfläche, etwa der Android-Geste. */
 export function back(s: Session, mine: Mine): Change | null {
