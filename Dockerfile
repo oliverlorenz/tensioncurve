@@ -1,5 +1,7 @@
 # Bauen auf der Plattform des Rechners, das Ergebnis ist für alle gleich.
-FROM --platform=$BUILDPLATFORM node:24-alpine AS build
+# Muss zu .nvmrc passen, CI prüft das (Issue #65).
+ARG NODE_VERSION=26
+FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
