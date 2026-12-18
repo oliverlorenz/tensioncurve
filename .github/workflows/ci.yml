@@ -47,11 +47,33 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - run: npm ci
       - run: npm run android
-      - run: ./gradlew assembleDebug --console=plain
+      - name: Signaturschlüssel bereitstellen
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Kein Signaturschlüssel hinterlegt. Die App ist nur mit dem Testschlüssel signiert."
+          fi
+      # Release-Variante: verkleinert durch R8, so wie sie auf Handys kommt (Issue #29).
+      - run: ./gradlew assembleRelease --console=plain
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      - name: Signatur prüfen
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk /tmp/app.apk
+          signer=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          certs=$("$signer" verify --print-certs /tmp/app.apk)
+          echo "$certs" | grep -E 'Signer #1 certificate (DN|SHA-256)' | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -n "$ANDROID_KEYSTORE_FILE" ] && echo "$certs" | grep -q 'CN=Android Debug'; then
+            echo "::error::Trotz Schlüssel mit dem Testschlüssel signiert"; exit 1
+          fi
         working-directory: android
       - name: Zweite App bauen, der jede WebView zu alt ist
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk /tmp/app.apk
           python3 - <<'PY'
           import json
           p = 'app/src/main/assets/capacitor.config.json'
@@ -61,12 +83,16 @@ jobs:
           PY
           ./gradlew assembleDebug --console=plain
           mv app/build/outputs/apk/debug/app-debug.apk /tmp/zu-alt.apk
-          cp /tmp/app.apk app/build/outputs/apk/debug/app-debug.apk
         working-directory: android
       - uses: actions/upload-artifact@v7
         with:
-          name: anspannung-test-app
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: anspannung-${{ github.run_number }}
+          path: /tmp/app.apk
+      # Damit Fehlermeldungen aus der verkleinerten App lesbar bleiben.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: r8-mapping-${{ github.run_number }}
+          path: android/app/build/outputs/mapping/release/mapping.txt
       - name: Emulator beschleunigen
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
