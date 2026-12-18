@@ -23,7 +23,7 @@ text,h=sys.argv[1],int(sys.argv[2])
 for n in re.findall(r"<node[^>]*>",sys.stdin.read()):
     if f"text=\"{text}\"" in n or f"content-desc=\"{text}\"" in n:
         a,b,c,d=map(int,re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"",n).groups())
-        if d-b>20 and b>h*.04 and d<h*.96: print((a+c)//2,(b+d)//2); break' "$1" "$H"
+        if d-b>20 and b>h*.04 and d<h*.985: print((a+c)//2,(b+d)//2); break' "$1" "$H"
 }
 tap() {
   for n in $(seq 1 14); do
@@ -54,22 +54,22 @@ want="versionName=$(python3 -c 'import json; print(json.load(open("package.json"
 grep -q "$want" shots/paket.txt && grep -q "versionCode=$VERSION_CODE " shots/paket.txt || fail "$want, versionCode=$VERSION_CODE"
 echo "ok: $want, versionCode=$VERSION_CODE"
 adb shell am start -W -n $PKG/.MainActivity
-see "Was macht dein Körper?"; shot 1-start
-tap "Taub, wie abgeschnitten"; see "Kannst du gerade kurz abwarten?"
-adb shell input keyevent BACK; see "Was macht dein Körper?"
-tap "Taub, wie abgeschnitten"; tap "Nein"; see "Sehr hoch angespannt"; shot 2-ergebnis
+see "Was ist gerade da?"; shot 1-start
+tap "Ich spüre gerade nichts"; tap "Fertig"; see "Sehr hoch angespannt"
+adb shell input keyevent BACK; see "Was ist gerade da?"
+tap "Fertig"; see "Sehr hoch angespannt"; shot 2-ergebnis
 adb shell cmd statusbar add-tile $PKG/.StartTile; sleep 3
 adb shell cmd statusbar click-tile $PKG/.StartTile
-see "Was macht dein Körper?"; shot 3-kachel
+see "Was ist gerade da?"; shot 3-kachel
 
 # Rückblick einschalten
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
-tap "Er ist locker"; tap "Ja, problemlos"; tap "Sie sind ruhig"; tap "Wie immer"
-tap "Einrichten"; see "Denk an drei Momente"
+tap "Nichts davon, ich bin ruhig"; tap "Fertig"
+tap "Einrichten"; tap "Momente und Anruf"; see "Denk an drei Momente"
 tap "Rückblick per Mitteilung"; tap "Speichern"
-tap "Unruhig oder verspannt"; tap "Ja, aber ungern"; tap "Sie kreisen"; tap "Knapp"
+tap "Schwitzen"; tap "Gedanken kreisen"; tap "Fertig"
 # Kein fremder Screen schiebt sich über das Ergebnis.
-see "Deine Antworten passen gut zusammen."; sleep 3; see "Deine Antworten passen gut zusammen."; shot 4-mittel
+see "Am meisten zählt: Schwitzen."; sleep 3; see "Am meisten zählt: Schwitzen."; shot 4-mittel
 # Zwei Tage vorstellen, Mitteilung antippen
 adb shell input keyevent HOME
 adb root; adb wait-for-device; sleep 3
@@ -85,7 +85,13 @@ for _ in $(seq 1 10); do
   adb shell cmd statusbar collapse; sleep 2
 done
 see "Passt das im Rückblick?"; shot 6-rueckblick
-tap "Passt"; tap "Gedanken"; see "Danke, das war alles."
+tap "Passt"; tap "Schwitzen"; see "Danke, das war alles."
+
+# Eigene Zeichen einrichten, auch mit der Zurück-Geste
+tap "Neu einschätzen"; tap "Einrichten"; tap "Meine Zeichen"; see "Die App fragt dich im Moment nicht nach einer Zahl."
+tap "Los geht’s"; see "Im Körper"
+adb shell input keyevent BACK; see "Die App fragt dich im Moment nicht nach einer Zahl."; shot 7-einrichten
+tap "Später"; see "Momente und Anruf"
 
 # Die Content-Security-Policy darf nichts blockieren, was die App braucht.
 adb logcat -d > shots/logcat.txt

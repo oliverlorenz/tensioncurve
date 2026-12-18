@@ -1,33 +1,62 @@
-/** Ablauf: welche Frage kommt als Nächstes (Issues #2, #4, #5). */
-import { hasExtreme, LENSES, reason, score, shouldStopEarly, type Answer, type Range } from './level';
+/** Ablauf: Zeichen wählen, Gegenprobe, Ergebnis (Issues #4, #5, #53). */
+import { CALM_RANGE, hasExtreme, score, type Range } from './level';
 import { anchorFor, compare, type Anchor, type Comparison, type Moments } from './moments';
+import type { Listed } from './mysigns';
+import { NOTHING } from './signs';
+
+/** Ein angetipptes Zeichen, wie es zur Zeit der Einschätzung galt. */
+export interface Picked {
+  id: string;
+  text: string;
+  weight: number;
+}
 
 export type Step =
-  | { kind: 'question'; answers: Answer[] }
-  | { kind: 'compare'; answers: Answer[]; range: Range; anchor: Anchor }
-  | { kind: 'result'; answers: Answer[]; range: Range; note: string }
-  | { kind: 'open'; answers: Answer[] };
+  | { kind: 'pick' }
+  | { kind: 'compare'; signs: Picked[]; range: Range; anchor: Anchor }
+  | { kind: 'result'; signs: Picked[]; range: Range; note: string }
+  | { kind: 'open' };
 
-export const start = (): Step => ({ kind: 'question', answers: [] });
+/** Was der Nutzer auf der Seite „Was ist gerade da?“ getan hat. */
+export type Selection = { kind: 'signs'; ids: readonly string[] } | { kind: 'calm' } | { kind: 'unknown' };
 
-const result = (answers: Answer[], range: Range): Step => ({ kind: 'result', answers, range, note: reason(answers, range) });
+export const start = (): Step => ({ kind: 'pick' });
 
-export function answer(step: Step, value: Answer, moments: Moments): Step {
-  if (step.kind !== 'question') return step;
-  const answers = [...step.answers, value];
-  const stop = shouldStopEarly(answers);
-  if (!stop && answers.length < LENSES.length) return { kind: 'question', answers };
-  const range = score(answers);
-  if (!range) return { kind: 'open', answers };
+/** Die angetippten Zeichen, das stärkste zuerst. Unbekannte Kennungen fallen weg. */
+export function pickedFrom(list: readonly Listed[], ids: readonly string[]): Picked[] {
+  const byId = new Map<string, Picked>(list.map((s) => [s.id, { id: s.id, text: s.text, weight: s.weight }]));
+  byId.set(NOTHING.id, { id: NOTHING.id, text: NOTHING.text, weight: NOTHING.weight });
+  return [...new Set(ids)]
+    .map((id) => byId.get(id))
+    .filter((s): s is Picked => s !== undefined)
+    .sort((a, b) => b.weight - a.weight);
+}
+
+/** Satz unter dem Ergebnis. */
+export function reason(signs: readonly Picked[]): string {
+  if (signs.length === 0) return 'Du hast nichts davon bemerkt.';
+  if (signs.length === 1) return 'Nur ein Zeichen, also eher grob.';
+  return `Am meisten zählt: ${signs[0]!.text}.`;
+}
+
+const result = (signs: Picked[], range: Range): Step => ({ kind: 'result', signs, range, note: reason(signs) });
+
+export function answer(step: Step, selection: Selection, list: readonly Listed[], moments: Moments): Step {
+  if (step.kind !== 'pick') return step;
+  if (selection.kind === 'unknown') return { kind: 'open' };
+  const signs = selection.kind === 'calm' ? [] : pickedFrom(list, selection.ids);
+  const weights = signs.map((s) => s.weight);
+  const range = selection.kind === 'calm' ? CALM_RANGE : score(weights);
+  if (!range) return { kind: 'open' };
   // Nach sehr starken Zeichen keine weitere Frage.
-  const anchor = stop || hasExtreme(answers) ? null : anchorFor(moments, range);
-  return anchor ? { kind: 'compare', answers, range, anchor } : result(answers, range);
+  const anchor = hasExtreme(weights) ? null : anchorFor(moments, range);
+  return anchor ? { kind: 'compare', signs, range, anchor } : result(signs, range);
 }
 
 export function answerComparison(step: Step, c: Comparison | null): Step {
   if (step.kind !== 'compare') return step;
-  if (c === null) return result(step.answers, step.range);
+  if (c === null) return result(step.signs, step.range);
   const range = compare(step.anchor, c);
-  if (c !== 'gleich') return result(step.answers, range);
-  return { kind: 'result', answers: step.answers, range, note: `Ähnlich wie: ${step.anchor.text}` };
+  if (c !== 'gleich') return result(step.signs, range);
+  return { kind: 'result', signs: step.signs, range, note: `Ähnlich wie: ${step.anchor.text}` };
 }

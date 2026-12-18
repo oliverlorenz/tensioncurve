@@ -1,118 +1,52 @@
 /**
- * Auswertung: von den Antworten zum Level (Issue #3).
+ * Auswertung: von den Zeichen zum Level (Issues #3, #53).
  * Ohne Oberfläche und ohne Speicher, damit sich die Regeln einzeln testen lassen.
  * Alle Werte sind gesetzt, nicht gemessen.
  */
-
-export type LensId = 'koerper' | 'drang' | 'gedanken' | 'verhalten';
-
-export interface Option {
-  text: string;
-  value: number;
-  /** Taubheit: wird als unterbrochene Saite gezeigt. */
-  numb?: boolean;
-}
-
-export interface Lens {
-  id: LensId;
-  name: string;
-  /** Für den Satz „Vor allem …“. */
-  where: string;
-  question: string;
-  options: readonly Option[];
-}
-
-/** Antwort auf einen Blickwinkel. `null` heißt „Weiß nicht“. */
-export type Answer = number | null;
+import { EXTREME } from './signs';
 
 export interface Range {
   low: number;
   high: number;
 }
 
-const HIGH = 8;
-const EXTREME = 9.5;
-/** Ab diesem Abstand gelten die Antworten als widersprüchlich. */
-const SPREAD_LIMIT = 3;
-const EXTREME_FLOOR: Range = { low: 6, high: 9 };
+/** „Nichts davon, ich bin ruhig.“ */
+export const CALM_RANGE: Range = { low: 1, high: 3 };
 
-export const LENSES: readonly Lens[] = [
-  {
-    id: 'koerper',
-    name: 'Körper',
-    where: 'im Körper',
-    question: 'Was macht dein Körper?',
-    options: [
-      { text: 'Er ist locker', value: 2 },
-      { text: 'Unruhig oder verspannt', value: 5 },
-      { text: 'Herz oder Atem rasen', value: HIGH },
-      { text: 'Taub, wie abgeschnitten', value: EXTREME, numb: true },
-    ],
-  },
-  {
-    id: 'drang',
-    name: 'Drang',
-    where: 'beim Drang',
-    question: 'Kannst du gerade kurz abwarten?',
-    options: [
-      { text: 'Ja, problemlos', value: 2 },
-      { text: 'Ja, aber ungern', value: 5 },
-      { text: 'Kaum', value: HIGH },
-      { text: 'Nein', value: EXTREME },
-    ],
-  },
-  {
-    id: 'gedanken',
-    name: 'Gedanken',
-    where: 'in den Gedanken',
-    question: 'Was machen deine Gedanken?',
-    options: [
-      { text: 'Sie sind ruhig', value: 2 },
-      { text: 'Sie kreisen', value: 5 },
-      { text: 'Sie rasen', value: HIGH },
-      { text: 'Nichts geht mehr', value: EXTREME },
-    ],
-  },
-  {
-    id: 'verhalten',
-    name: 'Verhalten',
-    where: 'im Verhalten',
-    question: 'Wie würdest du gerade antworten?',
-    options: [
-      { text: 'Wie immer', value: 2 },
-      { text: 'Knapp', value: 5 },
-      { text: 'Gereizt', value: HIGH },
-      { text: 'Gar nicht', value: EXTREME },
-    ],
-  },
-];
+/** So weit unter dem stärksten Zeichen liegt der Bereich, wenn es allein dasteht. */
+const ALONE = 1.5;
+/** Andere Zeichen gelten als Gesellschaft, wenn sie höchstens so weit unter dem stärksten liegen. */
+const COMPANY = 2.5;
+const PER_COMPANION = 0.75;
+const PER_EXTRA_SIGN = 0.2;
+const MAX_EXTRA = 0.6;
+/** Ein sehr starkes Zeichen darf nicht weggemittelt werden. */
+const EXTREME_CENTER = 9;
 
-const known = (answers: readonly Answer[]): number[] => answers.filter((a): a is number => a !== null);
-
-export const hasExtreme = (answers: readonly Answer[]): boolean => known(answers).some((a) => a >= EXTREME);
-
-export function isContradictory(answers: readonly Answer[]): boolean {
-  const values = known(answers);
-  return values.length > 1 && Math.max(...values) - Math.min(...values) > SPREAD_LIMIT;
+/**
+ * Mitte des Bereichs. Jedes Zeichen kann „das stärkste“ sein: Es zählt sein Gewicht abzüglich ALONE, dazu kommt
+ * PER_COMPANION für jedes andere Zeichen in der Nähe. Es zählt das beste Zeichen. Wer mehr antippt, senkt also nie.
+ */
+function center(weights: readonly number[]): number {
+  const best = Math.max(
+    ...weights.map((w, i) => {
+      const company = weights.filter((x, j) => j !== i && x >= w - COMPANY).length;
+      return w - ALONE + Math.min(ALONE, company * PER_COMPANION);
+    }),
+  );
+  const extra = Math.min(MAX_EXTRA, Math.max(0, weights.length - 3) * PER_EXTRA_SIGN);
+  const top = Math.max(...weights);
+  return top >= EXTREME ? Math.max(best + extra, EXTREME_CENTER) : best + extra;
 }
 
-/** Früher Stopp (#4): Körper und Drang hoch, oder einer hoch und der andere „Weiß nicht“. */
-export function shouldStopEarly(answers: readonly Answer[]): boolean {
-  return answers.length === 2 && answers.some((a) => a !== null && a >= HIGH) && answers.every((a) => a === null || a >= HIGH);
+/** Bereich aus den Gewichten der angetippten Zeichen. `null`, wenn keins angetippt wurde. */
+export function score(weights: readonly number[]): Range | null {
+  if (weights.length === 0) return null;
+  const low = Math.max(1, Math.round(center(weights)) - 1);
+  return { low, high: Math.min(10, low + 2) };
 }
 
-/** Bereich aus den Antworten. `null`, wenn keine Frage beantwortet wurde. */
-export function score(answers: readonly Answer[]): Range | null {
-  const values = known(answers);
-  if (values.length === 0) return null;
-  const mean = values.reduce((a, b) => a + b, 0) / values.length;
-  const wide = isContradictory(answers);
-  const low = wide ? Math.round(mean - 1.5) : Math.round(mean) - 1;
-  const high = low + (wide ? 3 : 2);
-  // Ein sehr starkes Zeichen darf nicht weggemittelt werden.
-  if (hasExtreme(answers) && low < EXTREME_FLOOR.low) return { ...EXTREME_FLOOR };
-  return { low: Math.max(1, low), high: Math.min(10, high) };
-}
+export const hasExtreme = (weights: readonly number[]): boolean => weights.some((w) => w >= EXTREME);
 
 export const middle = (r: Range): number => (r.low + r.high) / 2;
 
@@ -136,15 +70,4 @@ export function adjust(r: Range, direction: -1 | 1): Range {
   }
   const low = Math.max(1, Math.min(10 - width, r.low + direction));
   return { low, high: low + width };
-}
-
-/** Satz unter dem Ergebnis. */
-export function reason(answers: readonly Answer[], r: Range): string {
-  const values = known(answers);
-  if (values.length < 2) return 'Nur eine Antwort, also eher grob.';
-  if (!isContradictory(answers)) return 'Deine Antworten passen gut zusammen.';
-  const max = Math.max(...values);
-  const top = LENSES.filter((_, i) => answers[i] === max);
-  if (top.length === 1) return `Vor allem ${top[0]!.where}.${r.high - r.low > 2 ? ' Deshalb ist der Bereich breiter.' : ''}`;
-  return 'Deine Antworten gehen auseinander.';
 }
