@@ -2,5 +2,5 @@
   // Ab "high" scheitert CI (Issue #70).
   // Nur Abhängigkeiten, die in der App landen. Werkzeuge zum Bauen werden nicht ausgeliefert.
   "skip-dev": true,
-  "high": true
+  "high": true,
 }

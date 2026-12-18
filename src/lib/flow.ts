@@ -68,7 +68,10 @@ export function answerComparison(step: Step, c: Comparison | null): Step {
  */
 export function swap(step: Step, from: string, to: string, list: readonly Listed[]): Step {
   if (step.kind !== 'result' || !step.signs.some((s) => s.id === from)) return step;
-  const signs = pickedFrom(list, step.signs.map((s) => (s.id === from ? to : s.id)));
+  const signs = pickedFrom(
+    list,
+    step.signs.map((s) => (s.id === from ? to : s.id)),
+  );
   const range = score(signs);
   return range ? result(signs, range) : step;
 }

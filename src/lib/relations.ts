@@ -102,7 +102,10 @@ const key = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`
 const table = new Map<string, Strength>(PAIRS.map(([a, b, s]) => [key(a, b), s]));
 const next = new Map<string, Map<string, Strength>>();
 for (const [a, b, s] of PAIRS) {
-  for (const [x, y] of [[a, b], [b, a]] as const) {
+  for (const [x, y] of [
+    [a, b],
+    [b, a],
+  ] as const) {
     if (!next.has(x)) next.set(x, new Map());
     next.get(x)!.set(y, s);
   }

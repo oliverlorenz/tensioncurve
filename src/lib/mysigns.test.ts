@@ -1,12 +1,34 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { basicIds, byGroup, counts, emptyMine, isSetUp, LEARN_LIMIT, LEARN_STEP, learn, listed, loadMine, MIN_SIGNS, saveMine, similar, USED_MAX, countUse, type Mine } from './mysigns';
+import {
+  basicIds,
+  byGroup,
+  counts,
+  emptyMine,
+  isSetUp,
+  LEARN_LIMIT,
+  LEARN_STEP,
+  learn,
+  listed,
+  loadMine,
+  MIN_SIGNS,
+  saveMine,
+  similar,
+  USED_MAX,
+  countUse,
+  type Mine,
+} from './mysigns';
 import { deleteAll, useBackend } from './storage';
 import { EXTREME, SIGNS } from './signs';
 
 const store = new Map<string, string>();
 beforeEach(() => {
   store.clear();
-  useBackend({ keys: () => [...store.keys()], get: (k) => store.get(k) ?? null, set: (k, v) => void store.set(k, v), remove: (k) => void store.delete(k) });
+  useBackend({
+    keys: () => [...store.keys()],
+    get: (k) => store.get(k) ?? null,
+    set: (k, v) => void store.set(k, v),
+    remove: (k) => void store.delete(k),
+  });
 });
 
 const weight = (m: Mine, id: string) => listed(m).find((s) => s.id === id)?.weight;
@@ -31,7 +53,10 @@ describe('Liste', () => {
   });
   it('ordnet nach Gruppen und lässt leere weg', () => {
     const groups = byGroup(listed(set(['k-schwitzen', 'v-knapp'])));
-    expect(groups.map((g) => [g.group.id, g.items.length])).toEqual([['koerper', 1], ['verhalten', 1]]);
+    expect(groups.map((g) => [g.group.id, g.items.length])).toEqual([
+      ['koerper', 1],
+      ['verhalten', 1],
+    ]);
   });
   it('nimmt die Einordnung des Nutzers statt des App-Gewichts', () => {
     expect(weight(set(['k-herz-rast']), 'k-herz-rast')).toBe(7.5);
@@ -66,7 +91,16 @@ describe('Häufigkeit', () => {
     expect(loadMine().used).toEqual({ 'k-schwitzen': 1 });
   });
   it('wirft unbrauchbare Zahlen weg und deckelt', () => {
-    store.set('tensioncurve.signs', JSON.stringify({ known: null, own: [], timing: {}, learned: {}, used: { 'k-schwitzen': 99999, 'gibt-es-nicht': 3, 'g-kreisen': -1, 'k-zittern': 1.5, 'k-herz-rast': 'viel' } }));
+    store.set(
+      'tensioncurve.signs',
+      JSON.stringify({
+        known: null,
+        own: [],
+        timing: {},
+        learned: {},
+        used: { 'k-schwitzen': 99999, 'gibt-es-nicht': 3, 'g-kreisen': -1, 'k-zittern': 1.5, 'k-herz-rast': 'viel' },
+      }),
+    );
     expect(loadMine().used).toEqual({ 'k-schwitzen': USED_MAX });
   });
   it('wird mit „Alles löschen“ entfernt', () => {
