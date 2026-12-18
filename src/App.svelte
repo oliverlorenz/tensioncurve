@@ -1,10 +1,10 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { answer, answerComparison, start, type Selection, type Step } from './lib/flow';
+  import { answer, answerComparison, start, swap, type Selection, type Step } from './lib/flow';
   import { around, isVeryHigh, label, LEVELS, middle, word } from './lib/level';
   import { loadMoments, MAX_LENGTH, MOMENTS, saveMoments } from './lib/moments';
   import {
-    basicIds, byGroup, isSetUp, LEARN_STEP, learn, listed, loadMine, MIN_SIGNS, OWN_MAX_COUNT, OWN_MAX_LENGTH, saveMine, TIMINGS,
+    basicIds, byGroup, isSetUp, LEARN_STEP, learn, listed, loadMine, MIN_SIGNS, OWN_MAX_COUNT, OWN_MAX_LENGTH, saveMine, similar, TIMINGS,
     type Listed, type Mine, type Timing,
   } from './lib/mysigns';
   import { CALM_TEXT, GROUPS, NOTHING, SIGNS, type GroupId } from './lib/signs';
@@ -93,6 +93,20 @@
    * Der Nutzer wählt unter dem Ergebnis das Level, das es trifft. Die stärksten Zeichen lernen in diese Richtung,
    * je weiter daneben, desto stärker. Jedes Antippen rechnet vom Stand vor der Korrektur aus, mehrfaches Tippen summiert sich also nicht.
    */
+  /** „Statt Schwitzen eher Kalter Schweiß“: tauscht das stärkste Zeichen und rechnet neu. Eine Korrektur über die Level-Liste entfällt. */
+  function refine(to: Listed) {
+    if (step.kind !== 'result' || !step.signs[0]) return;
+    if (fix) {
+      mine = fix.before;
+      saveMine(mine);
+      fix = null;
+    }
+    if (recorded !== null) forget(recorded);
+    const next = swap(step, step.signs[0].id, to.id, [...listed(mine), to]);
+    step = next;
+    recorded = next.kind === 'result' ? record(next.range, next.signs.map((s) => s.id)) : null;
+    focusHeading();
+  }
   function setLevel(level: number) {
     if (step.kind !== 'result') return;
     fix ??= { before: mine, mid: middle(step.range) };
@@ -420,7 +434,7 @@
       {/if}
     {:else}
       <h1 bind:this={heading} tabindex="-1">Wann merkst du das?</h1>
-      <p class="muted">Optional. Sag grob, wann du ein Zeichen bei dir bemerkst. <strong>Früh</strong>: schon wenn es gerade anfängt. <strong>Wenn es viel ist</strong>: wenn es richtig viel wird. <strong>Erst spät</strong>: erst wenn fast nichts mehr geht.</p>
+      <p class="muted">Optional. Sag grob, wann du ein Zeichen bei dir bemerkst. <strong>Früh</strong>: schon wenn es gerade anfängt. <strong>Wenn es viel ist</strong>: wenn es richtig viel wird. <strong>Erst spät</strong>: erst wenn fast nichts mehr geht. <strong>Am Limit</strong>: erst wenn gar nichts mehr geht. Wer das antippt, bekommt gleich „sehr hoch“.</p>
       <p class="muted">Was du offen lässt, ordnet die App selbst ein. Mit der Zeit lernt sie aus deinem Rückblick dazu.</p>
       {#each GROUPS as g (g.id)}
         {@const rows = ratable(g.id)}
@@ -528,6 +542,7 @@
   {:else if step.kind === 'result'}
     {@const veryHigh = isVeryHigh(step.range)}
     {@const call = veryHigh ? callFor(person) : null}
+    {@const nearby = veryHigh ? [] : similar(mine, step.signs.map((s) => s.id))}
     <h1 class="plain muted" bind:this={heading} tabindex="-1">Deine Anspannung</h1>
     <div aria-live="polite">
       <p class="number">{label(step.range)}</p>
@@ -539,6 +554,13 @@
         {#each step.signs.slice(0, 6) as sign (sign.id)}<li>{sign.text}</li>{/each}
       </ul>
       {#if step.signs.length > 6}<p class="muted small">und {step.signs.length - 6} weitere</p>{/if}
+      {#if nearby.length}
+        <h2>Passt etwas davon genauer?</h2>
+        <p class="muted small">Statt „{step.signs[0]!.text}“:</p>
+        <div class="chips">
+          {#each nearby as s (s.id)}<button class="chip" onclick={() => refine(s)}>{s.text}</button>{/each}
+        </div>
+      {/if}
     {/if}
     <div class="space"></div>
     {#if call}<a class="primary" href={call.href}>{call.label}</a>{/if}

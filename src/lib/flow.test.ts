@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answer, answerComparison, pickedFrom, reason, start, type Selection, type Step } from './flow';
+import { answer, answerComparison, pickedFrom, reason, start, swap, type Selection, type Step } from './flow';
 import { label } from './level';
 import { emptyMoments, type Moments } from './moments';
 import { emptyMine, listed, type Mine } from './mysigns';
@@ -82,5 +82,23 @@ describe('Satz unter dem Ergebnis', () => {
   });
   it('sagt bei einem einzigen Zeichen, dass es grob ist', () => {
     expect(reason(pickedFrom(list, ['k-schwitzen']))).toBe('Nur ein Zeichen, also eher grob.');
+  });
+});
+
+describe('Genauer benannt', () => {
+  const extra = listed({ ...mine, known: [...mine.known!, 'k-schweiss-kalt'] });
+  const result = answer(start(), { kind: 'signs', ids: ['k-schwitzen', 'v-knapp', 'd-warten'] }, extra, emptyMoments());
+
+  it('tauscht das Zeichen und rechnet neu', () => {
+    const next = swap(result, 'k-schwitzen', 'k-schweiss-kalt', extra);
+    expect(next.kind).toBe('result');
+    if (next.kind !== 'result') return;
+    expect(next.signs.map((s) => s.id)).toContain('k-schweiss-kalt');
+    expect(next.signs.map((s) => s.id)).not.toContain('k-schwitzen');
+    expect(next.note).toBe(reason(next.signs));
+  });
+  it('lässt alles, wie es ist, wenn das Zeichen nicht gewählt war', () => {
+    expect(swap(result, 'k-zittern', 'k-schweiss-kalt', extra)).toBe(result);
+    expect(swap({ kind: 'pick' }, 'a', 'b', extra)).toEqual({ kind: 'pick' });
   });
 });

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { basicIds, byGroup, counts, emptyMine, isSetUp, LEARN_LIMIT, LEARN_STEP, learn, listed, loadMine, MIN_SIGNS, saveMine, type Mine } from './mysigns';
+import { basicIds, byGroup, counts, emptyMine, isSetUp, LEARN_LIMIT, LEARN_STEP, learn, listed, loadMine, MIN_SIGNS, saveMine, similar, type Mine } from './mysigns';
 import { deleteAll, useBackend } from './storage';
 import { EXTREME, SIGNS } from './signs';
 
@@ -37,6 +37,32 @@ describe('Liste', () => {
     expect(weight(set(['k-herz-rast']), 'k-herz-rast')).toBe(7.5);
     expect(weight(set(['k-herz-rast'], { timing: { 'k-herz-rast': 'frueh' } }), 'k-herz-rast')).toBe(3.5);
     expect(weight(set(['k-herz-rast'], { timing: { 'k-herz-rast': 'spaet' } }), 'k-herz-rast')).toBe(8.5);
+  });
+});
+
+describe('Stufe Am Limit', () => {
+  it('macht ein Zeichen sehr stark und lässt es nicht lernen', () => {
+    const m = set(['k-herz-rast'], { timing: { 'k-herz-rast': 'limit' } });
+    expect(weight(m, 'k-herz-rast')).toBe(EXTREME);
+    expect(learn(m, ['k-herz-rast'], -1).learned).toEqual({});
+  });
+});
+
+describe('Verwandte', () => {
+  it('führen die engsten zuerst und lassen gewählte weg', () => {
+    const m = set(['k-schwitzen']);
+    const ids = similar(m, ['k-schwitzen']).map((l) => l.id);
+    expect(ids[0]).toBe('k-schweiss-kalt');
+    expect(ids).not.toContain('k-schwitzen');
+    expect(similar(m, ['k-schwitzen', 'k-schweiss-kalt']).map((l) => l.id)).not.toContain('k-schweiss-kalt');
+  });
+  it('zeigen auch Zeichen, die der Nutzer nicht in seiner Liste hat, mit seinem Gewicht', () => {
+    const m = set(['k-schwitzen'], { timing: { 'k-schweiss-kalt': 'frueh' } });
+    expect(similar(m, ['k-schwitzen']).find((l) => l.id === 'k-schweiss-kalt')?.weight).toBe(3.5);
+  });
+  it('sind höchstens vier und bei nichts Gewähltem leer', () => {
+    expect(similar(set(['k-schwitzen']), ['k-unruhe']).length).toBeLessThanOrEqual(4);
+    expect(similar(set([]), [])).toEqual([]);
   });
 });
 
