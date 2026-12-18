@@ -34,7 +34,13 @@ for n in re.findall(r"<node[^>]*>",sys.stdin.read()):
 tap() {
   for n in $(seq 1 14); do
     at=$(middle "$1")
-    if [ -n "$at" ]; then echo "tippe: $1 ($at)"; adb shell input tap $at; return; fi
+    # Erst tippen, wenn das Element stillsteht. Sonst trifft der Tipp die Stelle,
+    # an der es während des Scrollens nach oben gerade war (Issue #122).
+    if [ -n "$at" ]; then
+      sleep 0.5
+      if [ "$(middle "$1")" = "$at" ]; then echo "tippe: $1 ($at)"; adb shell input tap $at; return; fi
+      continue
+    fi
     # Erst warten, dann nach unten scrollen.
     if [ "$n" -gt 4 ]; then adb shell input swipe $((W/2)) $((H*6/10)) $((W/2)) $((H*35/100)) 400; fi
     sleep 1
