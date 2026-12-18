@@ -55,6 +55,14 @@ describe('Merken', () => {
     expect(loadAssessments()).toEqual([]);
     expect(reminder.cancel).toHaveBeenCalled();
   });
+  it('fragt nach einer Korrektur unter dem Ergebnis nicht noch einmal', async () => {
+    await setReview(true);
+    const id = record(MID, ['g-kreisen'], NOW)!;
+    expect(candidate(loadAssessments())).not.toBeNull();
+    correct(id, { low: 6, high: 8 });
+    expect(loadAssessments()).toMatchObject([{ corrected: true }]);
+    expect(candidate(loadAssessments())).toBeNull();
+  });
   it('fragt nach sehr hoher Anspannung nicht', async () => {
     await setReview(true);
     record(MID, ['g-kreisen'], NOW);

@@ -59,9 +59,9 @@ describe('Ablauf', () => {
 describe('Gewählte Zeichen', () => {
   it('kommen mit Wortlaut und Gewicht, das stärkste zuerst', () => {
     expect(pickedFrom(list, ['v-knapp', 'k-herz-rast', 'k-schultern'])).toEqual([
-      { id: 'k-herz-rast', text: 'Herz rast', weight: 7.5 },
-      { id: 'v-knapp', text: 'Ich antworte knapp', weight: 4.5 },
-      { id: 'k-schultern', text: 'Verspannte Schultern oder Nacken', weight: 3 },
+      { id: 'k-herz-rast', text: 'Herz rast', weight: 7.5, group: 'koerper' },
+      { id: 'v-knapp', text: 'Ich antworte knapp', weight: 4.5, group: 'verhalten' },
+      { id: 'k-schultern', text: 'Verspannte Schultern oder Nacken', weight: 3, group: 'koerper' },
     ]);
   });
   it('übergehen Doppeltes und Unbekanntes', () => {

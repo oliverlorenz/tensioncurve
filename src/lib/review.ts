@@ -11,6 +11,8 @@ export interface Assessment {
   high: number;
   /** Kennungen der angetippten Zeichen, das stärkste zuerst. */
   signs: string[];
+  /** Der Nutzer hat das Level unter dem Ergebnis selbst gewählt. Dann wird nicht noch einmal gefragt. */
+  corrected?: boolean;
   fit?: Fit;
   /** Was am ehesten verraten hat. */
   sign?: string | 'unklar';
@@ -62,7 +64,7 @@ export function reminderTime(at: number): Date {
  */
 export function candidate(list: readonly Assessment[]): Assessment | null {
   const last = list.at(-1);
-  return last && last.fit === undefined && !isVeryHigh(last) ? last : null;
+  return last && last.fit === undefined && !last.corrected && !isVeryHigh(last) ? last : null;
 }
 
 function plan(list: readonly Assessment[]): void {
@@ -80,9 +82,9 @@ export function record(range: Range, signs: string[], now = Date.now()): number 
   return now;
 }
 
-/** „Eher weniger“ und „Eher mehr“ ändern die gemerkte Einschätzung. */
+/** Das gewählte Level ersetzt die gemerkte Einschätzung. */
 export function correct(at: number, range: Range): void {
-  const list = loadAssessments().map((a) => (a.at === at ? { ...a, low: range.low, high: range.high } : a));
+  const list = loadAssessments().map((a) => (a.at === at ? { ...a, low: range.low, high: range.high, corrected: true } : a));
   store(list);
   plan(list);
 }

@@ -1,10 +1,10 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { answer, answerComparison, start, type Selection, type Step } from './lib/flow';
-  import { adjust, isVeryHigh, label, word } from './lib/level';
+  import { around, isVeryHigh, label, LEVELS, middle, word } from './lib/level';
   import { loadMoments, MAX_LENGTH, MOMENTS, saveMoments } from './lib/moments';
   import {
-    basicIds, byGroup, isSetUp, learn, listed, loadMine, MIN_SIGNS, OWN_MAX_COUNT, OWN_MAX_LENGTH, saveMine, TIMINGS,
+    basicIds, byGroup, isSetUp, LEARN_STEP, learn, listed, loadMine, MIN_SIGNS, OWN_MAX_COUNT, OWN_MAX_LENGTH, saveMine, TIMINGS,
     type Listed, type Mine, type Timing,
   } from './lib/mysigns';
   import { CALM_TEXT, GROUPS, NOTHING, SIGNS, type GroupId } from './lib/signs';
@@ -31,6 +31,8 @@
   let view = $state<'flow' | 'menu' | 'setup' | 'signs' | 'data' | 'review'>('flow');
   /** Kennung der gemerkten Einschätzung, solange ihr Ergebnis zu sehen ist. */
   let recorded: number | null = null;
+  /** Stand vor der Korrektur unter dem Ergebnis und die ursprüngliche Mitte. */
+  let fix: { before: Mine; mid: number } | null = null;
   let wantsReview = $state(reviewEnabled());
   let review = $state.raw<{ of: Assessment; part: 'passt' | 'verraten' | 'danke'; direction: -1 | 0 | 1; signs: Listed[] } | null>(null);
 
@@ -58,6 +60,7 @@
   function go(next: Step) {
     history = [...history, step];
     step = next;
+    fix = null;
     if (next.kind === 'result') recorded = record(next.range, next.signs.map((s) => s.id));
     focusHeading();
   }
@@ -66,12 +69,18 @@
     if (!previous) return;
     if (recorded !== null) forget(recorded);
     recorded = null;
+    if (fix) {
+      mine = fix.before;
+      saveMine(mine);
+      fix = null;
+    }
     history = history.slice(0, -1);
     step = previous;
     focusHeading();
   }
   function restart() {
     recorded = null;
+    fix = null;
     review = null;
     history = [];
     step = start();
@@ -80,10 +89,22 @@
     view = 'flow';
     focusHeading();
   }
-  function shift(direction: -1 | 1) {
+  /**
+   * Der Nutzer wählt unter dem Ergebnis das Level, das es trifft. Die stärksten Zeichen lernen in diese Richtung,
+   * je weiter daneben, desto stärker. Jedes Antippen rechnet vom Stand vor der Korrektur aus, mehrfaches Tippen summiert sich also nicht.
+   */
+  function setLevel(level: number) {
     if (step.kind !== 'result') return;
-    step = { ...step, range: adjust(step.range, direction) };
-    if (recorded !== null) correct(recorded, step.range);
+    fix ??= { before: mine, mid: middle(step.range) };
+    const diff = level - fix.mid;
+    const ids = step.signs.slice(0, 3).map((s) => s.id);
+    const strength = Math.min(1.2, Math.max(LEARN_STEP, Math.abs(diff) * LEARN_STEP));
+    mine = Math.abs(diff) < 0.5 ? fix.before : learn(fix.before, ids, diff > 0 ? 1 : -1, strength);
+    saveMine(mine);
+    const range = around(level);
+    step = { ...step, range };
+    if (recorded !== null) correct(recorded, range);
+    if (isVeryHigh(range)) focusHeading();
   }
   function openMenu() {
     view = 'menu';
@@ -522,10 +543,18 @@
     <div class="space"></div>
     {#if call}<a class="primary" href={call.href}>{call.label}</a>{/if}
     {#if !veryHigh}
-      <div class="row">
-        <button class="quiet big" onclick={() => shift(-1)}>Eher weniger</button>
-        <button class="quiet big" onclick={() => shift(1)}>Eher mehr</button>
-      </div>
+      <h2>Passt das? Tippe das Level an, das es trifft.</h2>
+      <ul class="scale">
+        {#each LEVELS as l (l.level)}
+          {@const inside = l.level >= step.range.low && l.level <= step.range.high}
+          <li>
+            <button class="level" class:inside aria-pressed={inside} onclick={() => setLevel(l.level)}>
+              <strong>{l.level}</strong><span>{l.text}</span>
+            </button>
+          </li>
+        {/each}
+      </ul>
+      <p class="muted small">Die App lernt daraus, welche Zeichen bei dir wie stark sind.</p>
     {/if}
     <div class="row">
       <button class="quiet" onclick={back}>Zurück</button>
@@ -575,7 +604,6 @@
   .row { display: flex; gap: 0.75rem; }
   .quiet { flex: 1 1 0; min-height: 3.75rem; padding: 0.4rem 0.6rem; border: 2px solid var(--line); border-radius: 18px; background: none; font-size: 1.2rem; line-height: 1.15; }
   main > .quiet { flex: none; }
-  .quiet.big { min-height: 4.25rem; font-size: 1.35rem; }
   .number { font-size: 7.75rem; font-weight: 700; line-height: 1; letter-spacing: -0.03em; }
   .word { font-size: 1.7rem; font-weight: 700; }
   .note { min-height: 2.8em; }
@@ -597,6 +625,11 @@
   .levels { gap: 0.5rem; }
   .levels li { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 0; padding: 0.75rem 1rem; border-radius: 16px; background: var(--card); font-size: 1.15rem; line-height: 1.3; }
   .levels strong { font-size: 1.25rem; }
+  .scale { gap: 0.4rem; }
+  .scale li { display: block; min-height: 0; }
+  .level { display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); gap: 0.5rem; align-items: baseline; width: 100%; min-height: 3.5rem; padding: 0.6rem 1rem; border: 2px solid var(--line); border-radius: 14px; background: none; font-size: 1.1rem; line-height: 1.3; text-align: left; }
+  .level strong { font-size: 1.3rem; }
+  .level.inside { border-color: var(--accent); background: var(--card); }
   .grp { margin: 0.75rem 0 0; font-size: 1.3rem; color: var(--muted); }
   .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
   .chip { min-height: 3.25rem; padding: 0.5rem 1rem; border: 2px solid var(--line); border-radius: 16px; background: none; font-size: 1.2rem; line-height: 1.2; text-align: left; }

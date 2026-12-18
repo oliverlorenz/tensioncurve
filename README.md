@@ -25,7 +25,8 @@ npm run preview  # gebaute App ansehen, mit Offline-Speicher
 |---|---|
 | `src/lib/signs.ts` | Standardliste mit gut 100 Zeichen und ihren Gewichten |
 | `src/lib/mysigns.ts` | eigene Liste: was der Nutzer kennt, eigene Zeichen, Einordnung, Gelerntes |
-| `src/lib/level.ts` | Auswertung: von den Zeichen zum Level |
+| `src/lib/level.ts` | Auswertung: von den Zeichen zum Level, dazu die Beschreibung der zehn Level |
+| `src/lib/relations.ts` | Beziehungsnetz: welche Zeichen dasselbe Symptom oder Verwandtes beschreiben |
 | `src/lib/moments.ts` | eigene Erlebnisse und Gegenprobe |
 | `src/lib/person.ts` | Person zum Anrufen |
 | `src/lib/storage.ts`, `stored.ts` | Speicher auf dem Gerät, Übersicht und „Alles löschen“ |
