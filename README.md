@@ -38,6 +38,19 @@ npm run preview  # gebaute App ansehen, mit Offline-Speicher
 
 `dist/` lässt sich auf jeden Webserver mit HTTPS legen. Ohne HTTPS gibt es keinen Offline-Speicher.
 
+## Daten
+
+Alle Einträge bleiben auf dem Gerät, unter dem Präfix `tensioncurve.` (Issue #8). Im Browser liegen sie im `localStorage`, in der Android-App in Capacitor Preferences, also in den SharedPreferences der App. „Alles löschen“ entfernt alles mit diesem Präfix.
+
+Die Einträge sind nicht zusätzlich verschlüsselt. Das ist eine bewusste Entscheidung:
+
+- Der Speicher von Android ist ab Werk verschlüsselt, und die SharedPreferences kann nur die App selbst lesen.
+- Die App hat keine Berechtigung für das Internet und kann deshalb nichts senden.
+- Einträge werden nicht in die Cloud gesichert, sie ziehen nur beim direkten Handywechsel mit um.
+- Eine eigene Verschlüsselung bräuchte einen Schlüssel im Android Keystore. Der geht etwa bei einer Wiederherstellung verloren und mit ihm alle Einträge, ohne Gewinn gegen jemanden, der das entsperrte Handy in der Hand hat.
+
+Sicherheitsprüfungen, die unverschlüsselte SharedPreferences anmerken, sind damit bekannt und beantwortet.
+
 ## Android
 
 Die Android-App verpackt dieselbe Web-App mit Capacitor. Dazu kommt eine Kachel in den Schnelleinstellungen, die direkt die erste Frage öffnet.
