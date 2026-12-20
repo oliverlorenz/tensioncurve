@@ -43,6 +43,7 @@
     begin,
     go as goStep,
     refine as refineStep,
+    saveFix,
     setLevel as setLevelStep,
     type Change,
     type Session,
@@ -65,7 +66,10 @@
   let session = $state.raw<Session>(begin());
   const step = $derived(session.step);
   const history = $derived(session.history);
-  let view = $state<'flow' | 'menu' | 'setup' | 'signs' | 'data' | 'review'>('flow');
+  let view = $state<'flow' | 'menu' | 'setup' | 'signs' | 'data' | 'review' | 'saved'>('flow');
+  /** Wie lange „Gespeichert“ stehen bleibt, bevor die App von vorn beginnt (Issue #134). */
+  const SAVED_MS = 2000;
+  let savedTimer: ReturnType<typeof setTimeout> | undefined;
   let wantsReview = $state(reviewEnabled());
   let review = $state.raw<{ of: Assessment; part: 'passt' | 'verraten' | 'danke'; direction: -1 | 0 | 1; signs: Listed[] } | null>(null);
 
@@ -116,6 +120,8 @@
     focusHeading();
   }
   function restart() {
+    // Sonst setzt ein noch laufender Wechsel nach „Gespeichert“ eine neue Einschätzung zurück.
+    clearTimeout(savedTimer);
     session = begin();
     review = null;
     selected = [];
@@ -130,7 +136,19 @@
   }
   function setLevel(level: number) {
     apply(setLevelStep(session, mine, level));
+    problem = '';
     if (step.kind === 'result' && isVeryHigh(step.range)) focusHeading();
+  }
+  /** Erst hier wird die Korrektur gespeichert. Danach deutlich „Gespeichert“ und zurück zum Anfang (Issue #134). */
+  async function saveLevel() {
+    if (!(await confirmed(() => saveFix(session)))) {
+      problem = `Speichern hat nicht geklappt. ${inApp ? 'Starte die App neu und versuch es noch einmal.' : 'Vielleicht sperrt der Browser den Speicher.'}`;
+      return;
+    }
+    problem = '';
+    view = 'saved';
+    focusHeading();
+    savedTimer = setTimeout(restart, SAVED_MS);
   }
   function openMenu() {
     view = 'menu';
@@ -351,7 +369,7 @@
       else if (view === 'signs') {
         if (page > 0) goPage(page - 1);
         else leaveSigns();
-      } else if (view === 'review') restart();
+      } else if (view === 'review' || view === 'saved') restart();
       else if (history.length) back();
       else return false;
       return true;
@@ -402,6 +420,13 @@
       {/if}
       <button class="quiet" onclick={closeData}>Zurück</button>
     {/if}
+  {:else if view === 'saved'}
+    <div class="saved" role="status">
+      <span class="tick" aria-hidden="true">✓</span>
+      <h1 bind:this={heading} tabindex="-1">Gespeichert</h1>
+      <p class="muted lead">Es geht gleich von vorn los.</p>
+    </div>
+    <button class="quiet" onclick={restart}>Jetzt neu einschätzen</button>
   {:else if view === 'review' && review}
     {#if review.part === 'passt'}
       <p class="muted lead">{when(review.of.at)}</p>
@@ -698,6 +723,10 @@
       {/each}
     </ul>
     <p class="muted small">Die App lernt daraus, welche Zeichen bei dir wie stark sind.</p>
+    {#if session.fix}
+      {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+      <button class="primary" onclick={saveLevel}>Speichern</button>
+    {/if}
     <div class="row">
       <button class="quiet" onclick={back}>Zurück</button>
       <button class="quiet" onclick={restart}>Neu einschätzen</button>
@@ -794,6 +823,27 @@
     text-align: center;
     text-decoration: none;
     overflow-wrap: anywhere;
+  }
+  .saved {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    text-align: center;
+  }
+  .tick {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 7rem;
+    height: 7rem;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--ground);
+    font-size: 4rem;
+    font-weight: 700;
   }
   .primary {
     min-height: 4.5rem;

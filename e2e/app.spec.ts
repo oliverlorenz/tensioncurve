@@ -17,6 +17,16 @@ test('Zeichen antippen führt zum Ergebnis, Zurück wieder zur Auswahl', async (
   await expect(button(page, 'Herz rast')).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('korrigiertes Level erst mit „Speichern“ übernehmen, danach von vorn (Issue #134)', async ({ page }) => {
+  await button(page, 'Herz rast').click();
+  await button(page, 'Fertig, das reicht').click();
+  await expect(button(page, 'Speichern')).toHaveCount(0);
+  await page.locator('button.level', { has: page.locator('strong', { hasText: /^2$/ }) }).click();
+  await button(page, 'Speichern').click();
+  await expect(heading(page, 'Gespeichert')).toBeVisible();
+  await expect(heading(page, 'Im Körper')).toBeVisible({ timeout: 5000 });
+});
+
 test('„Weiß nicht“ ist eine erlaubte Antwort', async ({ page }) => {
   await button(page, 'Weiß nicht').click();
   await expect(heading(page, 'Das lässt sich gerade nicht greifen.')).toBeVisible();

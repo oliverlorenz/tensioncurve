@@ -3,7 +3,7 @@ import { answer, start, type Step } from './flow';
 import { emptyMoments } from './moments';
 import { emptyMine, listed, loadMine, similar, type Listed, type Mine } from './mysigns';
 import { loadAssessments, setReview, useReminder } from './review';
-import { back, begin, go, refine, setLevel, type Session } from './session';
+import { back, begin, go, refine, saveFix, setLevel, type Session } from './session';
 import { useBackend } from './storage';
 
 const IDS = ['k-herz-rast', 'k-schwitzen'];
@@ -48,13 +48,21 @@ describe('go und back', () => {
 });
 
 describe('setLevel', () => {
-  it('lernt bei den stärksten Zeichen und korrigiert die gemerkte Einschätzung', () => {
+  it('lernt bei den stärksten Zeichen, speichert aber erst mit saveFix (Issue #134)', () => {
     const s = showResult();
     const { session, mine: next } = setLevel(s, mine, 10);
     expect(session.step.kind === 'result' && session.step.range).toEqual({ low: 9, high: 10 });
     expect(Object.keys(next.learned).sort()).toEqual([...IDS].sort());
+    expect(loadMine().learned).toEqual({});
+    expect(loadAssessments()[0]).not.toHaveProperty('corrected');
+    expect(saveFix(session)).toBe(true);
     expect(loadMine().learned).toEqual(next.learned);
     expect(loadAssessments()[0]).toMatchObject({ corrected: true, low: 9, high: 10 });
+  });
+
+  it('saveFix speichert nichts ohne Korrektur', () => {
+    expect(saveFix(showResult())).toBe(false);
+    expect(loadMine().learned).toEqual({});
   });
 
   it('rechnet bei mehrfachem Tippen vom Stand vor der ersten Korrektur', () => {

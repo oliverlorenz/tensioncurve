@@ -83,10 +83,11 @@ export function record(range: Range, signs: string[], now = Date.now()): number 
 }
 
 /** Das gewählte Level ersetzt die gemerkte Einschätzung. */
-export function correct(at: number, range: Range): void {
+export function correct(at: number, range: Range): boolean {
   const list = loadAssessments().map((a) => (a.at === at ? { ...a, low: range.low, high: range.high, corrected: true } : a));
-  store(list);
+  const ok = store(list);
   plan(list);
+  return ok;
 }
 
 /** „Zurück“ nimmt sie wieder heraus. */
