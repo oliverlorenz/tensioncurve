@@ -4,7 +4,7 @@
  * Alle Werte sind gesetzt, nicht gemessen.
  */
 import { strength } from './relations';
-import { EXTREME } from './signs';
+import { EXTREME, isCalm } from './signs';
 
 export interface Range {
   low: number;
@@ -31,6 +31,9 @@ export interface Scored {
   group?: string;
 }
 
+/** Ein ruhiges Zeichen bleibt auch mit Gelerntem bei „Ruhig“ (Issue #136). */
+const CALM_MAX = 3;
+
 const SAME_GROUP = 0.75;
 const RELATED = 0.5;
 
@@ -49,15 +52,20 @@ function company(a: Scored, b: Scored): number {
  * Mitte des Bereichs. Jedes Zeichen kann „das stärkste“ sein: Es zählt sein Gewicht abzüglich ALONE, dazu kommt
  * PER_COMPANION für jedes andere Zeichen in der Nähe, je nach Nähe der beiden gewichtet. Es zählt das beste Zeichen.
  * Wer mehr antippt, senkt also nie.
+ * Ruhige Zeichen zählen mit ihrem Gewicht, aber nicht als Gesellschaft und nicht als weiteres Zeichen: Sonst hieße
+ * mehr Ruhe mehr Anspannung (Issue #136).
  */
 export function center(items: readonly Scored[]): number {
+  const calm = (x: Scored) => x.id !== undefined && isCalm(x.id);
+  const tense = items.filter((x) => !calm(x));
   const best = Math.max(
-    ...items.map((a, i) => {
-      const near = items.reduce((sum, b, j) => (j !== i && b.weight >= a.weight - COMPANY ? sum + company(a, b) : sum), 0);
+    ...items.filter(calm).map((x) => Math.min(CALM_MAX, x.weight)),
+    ...tense.map((a, i) => {
+      const near = tense.reduce((sum, b, j) => (j !== i && b.weight >= a.weight - COMPANY ? sum + company(a, b) : sum), 0);
       return a.weight - ALONE + Math.min(ALONE, near * PER_COMPANION);
     }),
   );
-  const extra = Math.min(MAX_EXTRA, Math.max(0, items.length - 3) * PER_EXTRA_SIGN);
+  const extra = Math.min(MAX_EXTRA, Math.max(0, tense.length - 3) * PER_EXTRA_SIGN);
   const top = Math.max(...items.map((x) => x.weight));
   return top >= EXTREME ? Math.max(best + extra, EXTREME_CENTER) : best + extra;
 }
@@ -65,7 +73,11 @@ export function center(items: readonly Scored[]): number {
 /** Bereich aus den Gewichten der angetippten Zeichen. `null`, wenn keins angetippt wurde. */
 export function score(signs: readonly (number | Scored)[]): Range | null {
   if (signs.length === 0) return null;
-  const low = Math.max(1, Math.round(center(signs.map((x) => (typeof x === 'number' ? { weight: x } : x)))) - 1);
+  const c = Math.round(center(signs.map((x) => (typeof x === 'number' ? { weight: x } : x))));
+  // Unten zwei Stufen breit, damit 1, 2 und 3 unterscheidbar sind (Issue #136).
+  if (c <= 1) return { low: 1, high: 2 };
+  if (c === 2) return { low: 2, high: 3 };
+  const low = c - 1;
   return { low, high: Math.min(10, low + 2) };
 }
 
