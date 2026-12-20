@@ -37,7 +37,8 @@ p {
 }
 button,
 textarea,
-input {
+input,
+select {
   font: inherit;
   color: inherit;
 }
@@ -46,7 +47,7 @@ button {
   border: 0;
   touch-action: manipulation;
 }
-:is(button, textarea, input, a):focus-visible {
+:is(button, textarea, input, select, a):focus-visible {
   outline: 3px solid var(--ink);
   outline-offset: 3px;
 }

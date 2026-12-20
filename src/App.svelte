@@ -49,6 +49,7 @@
     type Session,
   } from './lib/session';
   import { handle } from './lib/signals';
+  import { cancelNudges, INTERVALS, nudgeAvailable, nudgeHours, replanNudges, setNudge } from './lib/nudge';
   import { onUpdate } from './lib/update';
 
   let moments = $state(loadMoments());
@@ -71,6 +72,7 @@
   const SAVED_MS = 2000;
   let savedTimer: ReturnType<typeof setTimeout> | undefined;
   let wantsReview = $state(reviewEnabled());
+  let wantsNudge = $state(nudgeHours());
   let review = $state.raw<{ of: Assessment; part: 'passt' | 'verraten' | 'danke'; direction: -1 | 0 | 1; signs: Listed[] } | null>(null);
 
   // Einrichtung der Zeichen: Seite 0 erklärt, 1 bis 4 je eine Gruppe, 5 eigene Zeichen, 6 grobe Einordnung.
@@ -111,6 +113,8 @@
   }
   function go(next: Step) {
     session = goStep(session, next);
+    // Der Abstand zählt ab der letzten Einschätzung (Issue #138).
+    if (next.kind === 'result') replanNudges();
     focusHeading();
   }
   function back() {
@@ -179,6 +183,7 @@
     person = loadPerson();
     assessments = loadAssessments();
     wantsReview = reviewEnabled();
+    wantsNudge = nudgeHours();
   }
   function cancelSetup() {
     reload();
@@ -336,6 +341,12 @@
         'Dein Handy erlaubt dieser App keine Mitteilungen. Du kannst das in den Android-Einstellungen ändern. Alles andere ist gespeichert.';
       return;
     }
+    if (ok && nudgeAvailable() && wantsNudge !== nudgeHours() && !(await setNudge(wantsNudge))) {
+      wantsNudge = nudgeHours();
+      problem =
+        'Dein Handy erlaubt dieser App keine Mitteilungen. Du kannst das in den Android-Einstellungen ändern. Alles andere ist gespeichert.';
+      return;
+    }
     if (ok) restart();
     else
       problem = `Speichern hat nicht geklappt. ${inApp ? 'Starte die App neu und versuch es noch einmal.' : 'Vielleicht sperrt der Browser den Speicher.'}`;
@@ -350,6 +361,7 @@
     if (await confirmed(deleteAll)) {
       paused = null;
       void cancelReminder();
+      void cancelNudges();
       reload();
       deleting = 'fertig';
       focusHeading();
@@ -617,6 +629,16 @@
         Zwei kurze Fragen, ob das Level gepasst hat. Dafür merkt sich die App deine Einschätzungen. Nach sehr hoher Anspannung fragt sie
         nicht.
       </p>
+    {/if}
+    {#if nudgeAvailable()}
+      <h2>Regelmäßig nachfragen?</h2>
+      <label>
+        Nach einer Einschätzung fragen
+        <select bind:value={wantsNudge}>
+          {#each INTERVALS as i (i.hours)}<option value={i.hours}>{i.text}</option>{/each}
+        </select>
+      </label>
+      <p class="muted">Per Mitteilung, gezählt ab deiner letzten Einschätzung. Zwischen 20 und 9 Uhr fragt die App nicht.</p>
     {/if}
     <p class="muted">Alles bleibt auf diesem Gerät.</p>
 
@@ -907,7 +929,8 @@
     font-weight: 700;
   }
   textarea,
-  input {
+  input,
+  select {
     width: 100%;
     padding: 0.875rem 1rem;
     border: 0;
@@ -916,7 +939,8 @@
     font-weight: 400;
     resize: none;
   }
-  input {
+  input,
+  select {
     min-height: 3.75rem;
   }
   .problem {
