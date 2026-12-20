@@ -12,8 +12,11 @@ export interface Session {
   history: readonly Step[];
   /** Kennung der für den Rückblick gemerkten Einschätzung. */
   recorded: number | null;
-  /** Stand vor der Korrektur über die Level-Liste. Zurück oder ein Austausch macht sie rückgängig. */
-  fix: { before: Mine; mid: number } | null;
+  /**
+   * Stand vor der Korrektur über die Level-Liste. Die Korrektur ist nur vorgemerkt, bis `saveFix` sie speichert (Issue #134).
+   * Zurück oder ein Austausch verwirft sie.
+   */
+  fix: { before: Mine; mid: number; after: Mine } | null;
 }
 
 /** Die Liste der Zeichen gehört zur Sitzung dazu, weil Korrekturen sie ändern. */
@@ -32,12 +35,8 @@ const remember = (step: Step): number | null =>
       )
     : null;
 
-/** Nimmt eine Korrektur zurück und gibt die Liste davor zurück. */
-function unfix(s: Session, mine: Mine): Mine {
-  if (!s.fix) return mine;
-  saveMine(s.fix.before);
-  return s.fix.before;
-}
+/** Verwirft eine vorgemerkte Korrektur und gibt die Liste davor zurück. Gespeichert war noch nichts. */
+const unfix = (s: Session, mine: Mine): Mine => s.fix?.before ?? mine;
 
 export const go = (s: Session, next: Step): Session => ({
   step: next,
@@ -67,16 +66,26 @@ export function refine(s: Session, mine: Mine, to: Listed): Change {
 /**
  * Der Nutzer tippt das Level an, das es trifft. Die drei stärksten Zeichen lernen daraus,
  * immer vom Stand vor der ersten Korrektur aus, damit mehrfaches Tippen nicht aufaddiert.
+ * Nur vorgemerkt: Gespeichert wird erst mit `saveFix` (Issue #134).
  */
 export function setLevel(s: Session, mine: Mine, level: number): Change {
   if (s.step.kind !== 'result') return { session: s, mine };
-  const fix = s.fix ?? { before: mine, mid: middle(s.step.range) };
-  const diff = level - fix.mid;
+  const { before, mid } = s.fix ?? { before: mine, mid: middle(s.step.range) };
+  const diff = level - mid;
   const ids = s.step.signs.slice(0, 3).map((x) => x.id);
   const strength = Math.min(1.2, Math.max(LEARN_STEP, Math.abs(diff) * LEARN_STEP));
-  const next = Math.abs(diff) < 0.5 ? fix.before : learn(fix.before, ids, diff > 0 ? 1 : -1, strength);
-  saveMine(next);
-  const range = around(level);
-  if (s.recorded !== null) correct(s.recorded, range);
-  return { session: { ...s, step: { ...s.step, range }, fix }, mine: next };
+  const after = Math.abs(diff) < 0.5 ? before : learn(before, ids, diff > 0 ? 1 : -1, strength);
+  return { session: { ...s, step: { ...s.step, range: around(level) }, fix: { before, mid, after } }, mine: after };
+}
+
+/**
+ * Speichert die vorgemerkte Korrektur: Gelerntes und das gewählte Level. `false`, wenn etwas nicht geschrieben wurde.
+ * Nimmt das Gelernte aus der Sitzung, weil die Oberfläche ihre Liste zwischendurch neu lesen kann („Deine Daten“).
+ */
+export function saveFix(s: Session): boolean {
+  if (!s.fix || s.step.kind !== 'result') return false;
+  // Beide Teile schreiben, auch wenn der erste scheitert.
+  const learned = saveMine(s.fix.after);
+  const level = s.recorded === null || correct(s.recorded, s.step.range);
+  return learned && level;
 }
