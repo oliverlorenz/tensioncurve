@@ -2,6 +2,7 @@
 import { App } from '@capacitor/app';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Preferences } from '@capacitor/preferences';
+import { AHEAD, useNudger } from './nudge';
 import { useReminder } from './review';
 import { signals } from './signals';
 import { useBackend } from './storage';
@@ -56,6 +57,10 @@ async function useAppStorage() {
 
 const REMINDER_ID = 1;
 const CHANNEL = 'rueckblick';
+/** Erinnerungen zum Einschätzen bekommen eigene Kennungen, damit sie den Rückblick nicht ersetzen (Issue #138). */
+const FIRST_NUDGE = 100;
+const NUDGE_IDS = Array.from({ length: AHEAD }, (_, i) => FIRST_NUDGE + i);
+const NUDGE_CHANNEL = 'einschaetzen';
 
 /** Planen und Absagen strikt nacheinander, sonst überlebt eine Mitteilung das Löschen. */
 let queue: Promise<unknown> = Promise.resolve();
@@ -66,10 +71,10 @@ function inOrder(job: () => Promise<void>): Promise<void> {
 }
 
 async function useNotifications() {
+  const allow = async () => (await LocalNotifications.requestPermissions()).display === 'granted';
+  const cancelNudges = () => LocalNotifications.cancel({ notifications: NUDGE_IDS.map((id) => ({ id })) });
   useReminder({
-    async allow() {
-      return (await LocalNotifications.requestPermissions()).display === 'granted';
-    },
+    allow,
     plan: (at) =>
       inOrder(async () => {
         // Ohne Erlaubnis würde das Plugin sonst mitten im Ergebnis danach fragen.
@@ -93,8 +98,32 @@ async function useNotifications() {
       }),
     cancel: () => inOrder(() => LocalNotifications.cancel({ notifications: [{ id: REMINDER_ID }] })),
   });
-  await LocalNotifications.addListener('localNotificationActionPerformed', ({ actionId }) => {
-    if (actionId === 'tap') signals.review();
+  useNudger({
+    allow,
+    plan: (times) =>
+      inOrder(async () => {
+        if ((await LocalNotifications.checkPermissions()).display !== 'granted') return;
+        // Mit Ton, sonst geht die Frage unter. Nicht auf dem Sperrbildschirm, wie beim Rückblick.
+        await LocalNotifications.createChannel({ id: NUDGE_CHANNEL, name: 'Einschätzen', importance: 3, visibility: -1 });
+        await cancelNudges();
+        await LocalNotifications.schedule({
+          notifications: times.map((at, i) => ({
+            id: FIRST_NUDGE + i,
+            channelId: NUDGE_CHANNEL,
+            title: 'Wie geht es dir gerade?',
+            body: 'Tipp hier für eine kurze Einschätzung.',
+            schedule: { at },
+            isExactNotification: false,
+            autoCancel: true,
+          })),
+        });
+      }),
+    cancel: () => inOrder(cancelNudges),
+  });
+  await LocalNotifications.addListener('localNotificationActionPerformed', ({ actionId, notification }) => {
+    if (actionId !== 'tap') return;
+    if (NUDGE_IDS.includes(notification.id)) signals.start();
+    else signals.review();
   });
 }
 

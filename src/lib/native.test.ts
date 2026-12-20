@@ -119,6 +119,8 @@ describe('Speicher der App', () => {
   });
 });
 
+type Tap = (e: { actionId: string; notification: { id: number } }) => void;
+
 describe('Mitteilungen', () => {
   it('sagt eine Mitteilung erst ab, wenn das Planen fertig ist', async () => {
     await startApp();
@@ -137,10 +139,30 @@ describe('Mitteilungen', () => {
     await startApp();
     const opened = vi.fn();
     (await import('./signals')).handle({ back: () => true, start: () => {}, review: opened });
-    const tap = device.listeners.get('localNotificationActionPerformed') as unknown as (e: { actionId: string }) => void;
-    tap({ actionId: 'dismiss' });
-    tap({ actionId: 'tap' });
+    const tap = device.listeners.get('localNotificationActionPerformed') as unknown as Tap;
+    tap({ actionId: 'dismiss', notification: { id: 1 } });
+    tap({ actionId: 'tap', notification: { id: 1 } });
     expect(opened).toHaveBeenCalledTimes(1);
+  });
+
+  it('ersetzt geplante Erinnerungen, statt sie zu verdoppeln', async () => {
+    await startApp();
+    const nudge = await import('./nudge');
+    expect(await nudge.setNudge(2)).toBe(true);
+    await vi.waitFor(() => expect(device.release).not.toBeNull());
+    device.release!();
+    await vi.waitFor(() => expect(device.log).toEqual(['cancel', 'schedule']));
+  });
+
+  it('startet beim Tippen auf die Erinnerung eine neue Einschätzung', async () => {
+    await startApp();
+    const started = vi.fn();
+    const opened = vi.fn();
+    (await import('./signals')).handle({ back: () => true, start: started, review: opened });
+    const tap = device.listeners.get('localNotificationActionPerformed') as unknown as Tap;
+    tap({ actionId: 'tap', notification: { id: 100 } });
+    expect(started).toHaveBeenCalledTimes(1);
+    expect(opened).not.toHaveBeenCalled();
   });
 });
 
