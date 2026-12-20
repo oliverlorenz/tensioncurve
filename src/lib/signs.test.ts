@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CALM_TEXT, EXTREME, GROUPS, NOTHING, SIGNS, signById } from './signs';
+import { CALM_TEXT, EXTREME, GROUPS, isCalm, NOTHING, SIGNS, signById } from './signs';
 
 describe('Standardliste', () => {
   it('hat gut 100 Zeichen', () => {
@@ -42,6 +42,16 @@ describe('Standardliste', () => {
     expect(signById(NOTHING.id)).toBe(NOTHING);
     expect(SIGNS.some((s) => s.id === NOTHING.id)).toBe(false);
     expect(CALM_TEXT).toMatch(/ruhig/);
+  });
+  it('hat in jeder Gruppe ruhige Zeichen, eins davon in der kurzen Auswahl (Issue #136)', () => {
+    for (const g of GROUPS) {
+      const calm = SIGNS.filter((s) => s.group === g.id && s.calm === true);
+      expect(calm.length).toBeGreaterThanOrEqual(3);
+      expect(calm.some((s) => s.basic === true)).toBe(true);
+      expect(calm.every((s) => s.weight <= 2)).toBe(true);
+      expect(calm.every((s) => isCalm(s.id))).toBe(true);
+    }
+    expect(isCalm('k-herz-rast')).toBe(false);
   });
   it('hat Zeichen für Taubheit und Abschalten ab 9,5', () => {
     expect(SIGNS.filter((s) => s.weight >= EXTREME).length).toBeGreaterThanOrEqual(4);

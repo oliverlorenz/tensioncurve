@@ -6,7 +6,7 @@ const text = (w: number[]) => label(score(w)!);
 
 describe('score', () => {
   it.each<[string, number[], string]>([
-    ['ein mildes Zeichen', [3], '1–3'],
+    ['ein mildes Zeichen', [3], '2–3'],
     ['ein mittleres Zeichen allein', [5], '3–5'],
     ['ein starkes Zeichen allein zählt etwas weniger', [7.5], '5–7'],
     ['drei mittlere Zeichen', [5, 5, 5], '4–6'],
@@ -61,6 +61,28 @@ describe('score', () => {
         expect(middle(score(higher)!)).toBeGreaterThanOrEqual(middle(score(base)!));
       });
     }
+  });
+});
+
+describe('Ruhige Zeichen (Issue #136)', () => {
+  const calm = (id: string) => {
+    const s = SIGNS.find((x) => x.id === id)!;
+    return { id, weight: s.weight, group: s.group };
+  };
+  it('unterscheidet tief entspannt und ruhig', () => {
+    expect(label(score([calm('k-schwer')])!)).toBe('1–2');
+    expect(label(score([calm('k-atem-ruhig')])!)).toBe('2–3');
+  });
+  it('hebt nicht, wenn mehr Ruhe angetippt wird', () => {
+    expect(label(score([calm('k-schwer'), calm('d-nichts-muss'), calm('g-still'), calm('v-langsam')])!)).toBe('1–2');
+  });
+  it('zählt nicht als Gesellschaft für Anspannung', () => {
+    const alone = center([{ id: 'k-herz-rast', weight: 7.5, group: 'koerper' }]);
+    const withCalm = center([{ id: 'k-herz-rast', weight: 7.5, group: 'koerper' }, calm('k-locker'), calm('g-neugierig')]);
+    expect(withCalm).toBe(alone);
+  });
+  it('bleibt auch mit Gelerntem bei „Ruhig“', () => {
+    expect(word(score([{ ...calm('k-atem-ruhig'), weight: 4 }])!)).toBe('Ruhig');
   });
 });
 

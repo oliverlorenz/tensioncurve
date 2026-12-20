@@ -26,6 +26,7 @@ const PAIRS: readonly (readonly [string, string, Strength])[] = [
   ['k-hals', 'k-trocken', 2],
   ['k-hals', 'v-weinen', 2],
   ['k-schultern', 'k-ruecken', 2],
+  ['k-durchatmen', 'k-brust-eng', 2],
   ['k-kiefer', 'k-zaehne', 3],
   ['k-faeuste', 'k-zaehne', 2],
   ['k-magen', 'k-bauch', 3],
@@ -44,6 +45,7 @@ const PAIRS: readonly (readonly [string, string, Strength])[] = [
   ['k-aufgedreht', 'g-einschlafen', 2],
   // Drang
   ['d-weg', 'd-verkriechen', 2],
+  ['d-weg', 'd-raus', 2],
   ['d-weg', 'd-hinwerfen', 2],
   ['d-aushalten', 'd-schreien', 2],
   ['d-ruhe', 'd-verkriechen', 2],

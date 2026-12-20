@@ -21,7 +21,7 @@
     type Mine,
     type Timing,
   } from './lib/mysigns';
-  import { CALM_TEXT, GROUPS, NOTHING, SIGNS, type GroupId } from './lib/signs';
+  import { CALM_TEXT, GROUPS, isCalm, NOTHING, SIGNS, type GroupId } from './lib/signs';
   import { callFor, loadPerson, PERSON_MAX_LENGTH, personProblem, savePerson } from './lib/person';
   import { inApp } from './lib/platform';
   import { confirmed, deleteAll, storageReadable } from './lib/storage';
@@ -284,9 +284,9 @@
     if (problem) ownField?.focus();
   }
   const removeOwn = (id: string) => (draft.own = draft.own.filter((o) => o.id !== id));
-  /** Zeichen der Gruppe, die der Nutzer kennt, mit seiner Einordnung. */
+  /** Zeichen der Gruppe, die der Nutzer kennt, mit seiner Einordnung. Ohne ruhige Zeichen (Issue #136). */
   function ratable(group: GroupId): { id: string; text: string; own: boolean; timing?: Timing }[] {
-    const standard = SIGNS.filter((s) => s.group === group && draft.known.includes(s.id)).map((s) => ({
+    const standard = SIGNS.filter((s) => s.group === group && draft.known.includes(s.id) && !isCalm(s.id)).map((s) => ({
       id: s.id,
       text: s.text,
       own: false,
